@@ -2,6 +2,8 @@ import { useFontList } from '@/components/list/use-font-list';
 import { GraphListOverlay } from '@/components/list/graph-list-overlay';
 import { Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { CircleSlash2Icon, LoaderIcon } from 'lucide-solid';
+import { isTauri } from '@tauri-apps/api/core';
+import { platform } from '@tauri-apps/plugin-os';
 import { useI18n } from '@/i18n';
 import { appState } from '@/store';
 import { type FontItem } from '@/types/font';
@@ -64,6 +66,22 @@ interface GraphViewerProps {
 
 export function GraphViewer(props: GraphViewerProps) {
   const { t } = useI18n();
+  // WebKitGTK passes scaled SVG cursor images to GDK without their image
+  // scale. Named cursors let the desktop own sizing on HiDPI displays.
+  const cursors =
+    isTauri() && platform() === 'linux'
+      ? {
+          grabbing: 'grabbing',
+          drag: 'grab',
+          zoom: 'zoom-in',
+          select: 'default',
+        }
+      : {
+          grabbing: "url('/cursors/hand-grab.svg') 12 12, grabbing",
+          drag: "url('/cursors/hand.svg') 12 12, grab",
+          zoom: "url('/cursors/zoom-in.svg') 11 11, zoom-in",
+          select: "url('/cursors/mouse-pointer-2.svg') 4 4, default",
+        };
   const [zoomBounds, setZoomBounds] = createSignal<GraphVisibleBounds | null>(
     null,
   );
@@ -428,12 +446,8 @@ export function GraphViewer(props: GraphViewerProps) {
           class='relative z-10 size-full select-none'
           style={{
             cursor: viewport.isDragging()
-              ? "url('/cursors/hand-grab.svg') 12 12, grabbing"
-              : props.toolMode === 'drag'
-                ? "url('/cursors/hand.svg') 12 12, grab"
-                : props.toolMode === 'zoom'
-                  ? "url('/cursors/zoom-in.svg') 11 11, zoom-in"
-                  : "url('/cursors/mouse-pointer-2.svg') 4 4, default",
+              ? cursors.grabbing
+              : cursors[props.toolMode],
           }}
           viewBox={`${viewport.viewBox().x} ${viewport.viewBox().y} ${viewport.viewBox().width} ${viewport.viewBox().height}`}
           xmlns='http://www.w3.org/2000/svg'

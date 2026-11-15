@@ -42,7 +42,7 @@ strip = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset"] }
+tauri = { version = "2.12.3", features = ["protocol-asset"] }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-os = "2"
@@ -82,6 +82,10 @@ semver = "1"
 walkdir = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# WebKit's feature API is newer than the bindings used by Wry. Resolve it at
+# runtime so older system WebKit versions can still start the application.
+dlopen2 = "0.8"
+webkit2gtk = "=2.0.2"
 openblas-src = { version = "0.10.16", default-features = false, features = ["cblas", "rustls", "system"] }
 petal-decomposition = { version = "0.9", features = ["openblas-system"] }
 

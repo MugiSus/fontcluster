@@ -15,6 +15,8 @@ pub mod commands;
 pub mod config;
 pub mod core;
 pub mod error;
+#[cfg(target_os = "linux")]
+mod linux_webview;
 pub mod rendering;
 
 use crate::commands::font::FontPreviewCacheState;
@@ -136,7 +138,9 @@ pub fn run() {
             // would get an in-window menu bar strip, so they skip it.
             #[cfg(target_os = "macos")]
             app.set_menu(create_menu(app.handle())?)?;
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "linux")]
+            linux_webview::configure(app)?;
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
             let _ = app;
             Ok(())
         })
