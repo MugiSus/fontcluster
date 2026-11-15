@@ -1,0 +1,69 @@
+# Linux / native Wayland 描画調査
+
+2026-11-16 時点。**120fps は未達成。このブランチを解決済みのリリースとして扱わない。**
+
+## 対象と到達点
+
+- 起点: `main` の v1.0.1 (`13e9e7b`)。
+- 環境: Arch Linux / KDE Wayland / NVIDIA RTX 3060、ドライバー 615.78.08。
+- 画面: HDMI-A-1 が 3840×2160 / 120Hz、DP-1 が 3840×2160 / 60Hz。両方ともスケール 1.2。
+- 元の症状: AppImage のグラフが約 30fps、フィルターを開くとウィンドウが残ったまま操作不能。Web 版ではユーザー申告で 120fps。
+- ネイティブ Wayland の修正版で表示・フィルター操作が可能になったことはユーザー確認済み。ただし元のフリーズの停止箇所は特定できておらず、原因を確定した修正とは言えない。
+- 修正済み WebKit 同梱版でも、グラフのドラッグ中に表示された compositor FPS は **57〜59**。Canvas の個別描画回数を計測した値ではない。
+
+## ブランチの変更
+
+1. Tauri / Tao / Wry と JS API / CLI を更新。Linux のネイティブ Wayland とウィンドウ装飾の上流修正を取り込む。
+2. Linux WebView 初期化時に、WebKit の公開 feature API で `PreferPageRenderingUpdatesNear60FPS` を無効化。Rust バインディングにない API は `dlopen2` で解決し、古い WebKit では既定動作を維持する。
+3. Linux Tauri のグラフ専用カーソルを GTK がサイズ管理する名前付きカーソルに変更。SVG カーソルが巨大化する経路を避ける。タイトルバーとカーソルの最終的な見た目は未確認。
+4. WebKitGTK 2.54.1 のタイマー式 vblank フォールバックを、GDK が報告する対象モニターの Hz に追従させるパッチを追加。待ち時間は整数ミリ秒への丸めを避ける。
+5. 修正版 WebKit / JavaScriptCore / ワーカー / injected bundle をアプリ専用にビルド・同梱する手順を追加。OS のライブラリーは置き換えない。
+
+アプリのドメイン状態やグラフの描画スケジューラーは変更していない。画面情報と描画周期は WebKit / GTK、WebView 設定は Linux のネイティブアダプター、カーソル表現はグラフ UI が担当する。グローバルストアや永続化は追加していない。
+
+## 計測で分かったこと
+
+### WebKit 側の 60Hz フォールバック
+
+この環境では libdrm の `vbltest -M nvidia-drm` が失敗し、診断では `EOPNOTSUPP` を確認した。WebKit の vblank スレッドはタイマー待ちに入っていた。
+
+上流 WebKit の [DisplayVBlankMonitorTimer.cpp](https://github.com/WebKit/WebKit/blob/webkitgtk-2.54.1/Source/WebKit/UIProcess/glib/DisplayVBlankMonitorTimer.cpp) はタイマーを 60Hz で初期化する。near-60 の設定を無効にするだけでは、この時計の周期は上がらない。
+
+今回のパッチ適用後は、既存の `WEBKIT_DISPLAY_REFRESH_THROTTLE_FPS` の拒否メッセージから、表示リンクが 120Hz を選ぶことを確認した。119 を指定した診断起動では、120 の約数でないため設定が拒否され、次のログになった。
+
+```text
+WEBKIT_DISPLAY_REFRESH_THROTTLE_FPS=119 rejected: not a factor of refresh rate 120fps (remainder 1)
+```
+
+### 残っている GTK 側の周期
+
+追加の診断出力では次を確認した。診断用の出力追加は配布用パッチに含めていない。
+
+```text
+FC page cadence: nominal=120 preferred=120 prefer60=0
+FC GTK paint: frame=60 refresh_us=16667 frame_delta_us=16366 pending=1
+FC GTK paint: frame=120 refresh_us=16667 frame_delta_us=16922 pending=1
+```
+
+つまりページ側は 120fps を要求しているが、GTK の paint clock は約 16.67ms の周期を報告している。WebKit のタイマー修正だけでは、ユーザーが見ている約 60fps の状態を解消できなかった。
+
+GTK3 の [gdkframeclock.c](https://github.com/GNOME/gtk/blob/gtk-3-24/gdk/gdkframeclock.c) には、フレーム履歴から周期が得られない場合の 16,667μs フォールバックがある。[Wayland バックエンド](https://github.com/GNOME/gtk/blob/gtk-3-24/gdk/wayland/gdkwindow-wayland.c) はフレームコールバックでモニターの周期を取得する一方、OpenGL 描画時は EGL 側が commit を担当する。**この OpenGL 経路で GTK のタイミング情報が更新されない可能性が次の調査対象であり、具体的な発生経路までは未確定。**
+
+GTK を修正して同梱する案を提示した時点で、ユーザーの指示によりブランチへ整理した。GTK の修正・同梱は未実施。
+
+### NVIDIA / Wayland 起動
+
+私有 WebKit の AppImage は、通常起動では Wayland protocol error 71 で終了した。`__NV_DISABLE_EXPLICIT_SYNC=1` をプロセス単位で指定すると起動した。この設定をアプリ全体の既定値にはしていない。他の GPU / ドライバーでの必要性も未検証。
+
+## 検証と残件
+
+- `pnpm check`、`cargo fmt --check`、Tauri リリースビルド、WebKit 全体のビルド、AppImage の生成まで成功。既存の Tailwind 警告は残る。
+- 私有版の WebKit / JavaScriptCore / ワーカー / injected bundle が実行プロセスに読み込まれることを確認した。
+- シェル構文検査と `git diff --check` は成功。ユーザーの方針に従い、テストコードは追加していない。
+- 120fps、私有 WebKit 同梱版でのフィルター再検証、タイトルバー・カーソルの最終確認は未完了。
+- 元のフィルターフリーズ、最初の約 30fps、残る約 60fps を一つの原因と断定しない。
+- この Arch 上で作った AppImage は、古い glibc を含む他の Linux 環境向けの配布検証をしていない。
+
+再開する場合は、まず GTK の Wayland/OpenGL 経路のフレーム履歴と paint clock の関係を調べる。GTK 自体の変更が必要なら、その保守範囲を確認する。120Hz 固定値やアプリ側の独自タイマーで回避せず、時計を所有する層で画面情報を扱う。
+
+ビルド・起動手順と保守上の注意は [README.md](README.md) を参照。ローカルの生成物と診断ログは `output/webkitgtk-build/` 以下にあり、Git には含めていない。

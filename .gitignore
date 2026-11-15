@@ -5,6 +5,8 @@ node_modules/
 
 # Build outputs
 dist/
+/output/webkitgtk-build/
+/output/native-wayland/
 .vite/
 .solid/
 *.tsbuildinfo

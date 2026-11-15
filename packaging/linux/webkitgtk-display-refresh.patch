@@ -1,0 +1,98 @@
+--- a/Source/WebKit/UIProcess/glib/DisplayVBlankMonitor.cpp
++++ b/Source/WebKit/UIProcess/glib/DisplayVBlankMonitor.cpp
+@@ -49,7 +49,7 @@
+ {
+     static const char* forceTimer = getenv("WEBKIT_FORCE_VBLANK_TIMER");
+     if (!displayID || (forceTimer && strcmp(forceTimer, "0")))
+-        return DisplayVBlankMonitorTimer::create();
++        return DisplayVBlankMonitorTimer::create(displayID);
+
+ #if ENABLE(WPE_PLATFORM)
+     if (WKWPE::isUsingWPEPlatformAPI()) {
+@@ -57,7 +57,7 @@
+             return monitor;
+
+         RELEASE_LOG_FAULT(DisplayLink, "Failed to create WPE vblank monitor, falling back to timer");
+-        return DisplayVBlankMonitorTimer::create();
++        return DisplayVBlankMonitorTimer::create(displayID);
+     }
+ #endif
+
+@@ -67,7 +67,7 @@
+     RELEASE_LOG_FAULT(DisplayLink, "Failed to create DRM vblank monitor, falling back to timer");
+ #endif
+
+-    return DisplayVBlankMonitorTimer::create();
++    return DisplayVBlankMonitorTimer::create(displayID);
+ }
+ IGNORE_CLANG_WARNINGS_END
+
+--- a/Source/WebKit/UIProcess/glib/DisplayVBlankMonitorTimer.cpp
++++ b/Source/WebKit/UIProcess/glib/DisplayVBlankMonitorTimer.cpp
+@@ -26,25 +26,48 @@
+ #include "config.h"
+ #include "DisplayVBlankMonitorTimer.h"
+
++#include "Logging.h"
+ #include <WebCore/AnimationFrameRate.h>
++#include <algorithm>
+ #include <chrono>
++#include <cmath>
+ #include <thread>
++
++#if PLATFORM(GTK)
++#include "ScreenManager.h"
++#include <gtk/gtk.h>
++#endif
+
+ namespace WebKit {
+
+-std::unique_ptr<DisplayVBlankMonitor> DisplayVBlankMonitorTimer::create()
++std::unique_ptr<DisplayVBlankMonitor> DisplayVBlankMonitorTimer::create(PlatformDisplayID displayID)
+ {
+-    return makeUnique<DisplayVBlankMonitorTimer>();
++    unsigned refreshRate = WebCore::FullSpeedFramesPerSecond;
++#if PLATFORM(GTK)
++    auto& screenManager = ScreenManager::singleton();
++    auto* screen = screenManager.screen(displayID ? displayID : screenManager.primaryDisplayID());
++    if (screen) {
++        // GDK reports millihertz. Preserve high-refresh displays when DRM
++        // vblank is unavailable (for example, NVIDIA returning EOPNOTSUPP).
++        auto refreshRateMilliHz = gdk_monitor_get_refresh_rate(screen);
++        if (refreshRateMilliHz > 0)
++            refreshRate = std::max(1U, static_cast<unsigned>(std::lround(refreshRateMilliHz / 1000.0)));
++    }
++#endif
++    RELEASE_LOG(DisplayLink, "Using timer vblank monitor at %u Hz for display %u", refreshRate, displayID);
++    return makeUnique<DisplayVBlankMonitorTimer>(refreshRate);
+ }
+
+-DisplayVBlankMonitorTimer::DisplayVBlankMonitorTimer()
+-    : DisplayVBlankMonitorThreaded(WebCore::FullSpeedFramesPerSecond)
++DisplayVBlankMonitorTimer::DisplayVBlankMonitorTimer(unsigned refreshRate)
++    : DisplayVBlankMonitorThreaded(refreshRate)
+ {
+ }
+
+ bool DisplayVBlankMonitorTimer::waitForVBlank() const
+ {
+-    std::this_thread::sleep_for(std::chrono::milliseconds(1000 / m_refreshRate));
++    // Integer milliseconds turn 120 Hz into a 125 Hz timer. Keep the fractional
++    // interval so both the nominal frame rate and the timer use the same rate.
++    std::this_thread::sleep_for(std::chrono::duration<double>(1.0 / m_refreshRate));
+     return true;
+ }
+
+--- a/Source/WebKit/UIProcess/glib/DisplayVBlankMonitorTimer.h
++++ b/Source/WebKit/UIProcess/glib/DisplayVBlankMonitorTimer.h
+@@ -31,8 +31,8 @@
+
+ class DisplayVBlankMonitorTimer final : public DisplayVBlankMonitorThreaded {
+ public:
+-    static std::unique_ptr<DisplayVBlankMonitor> create();
+-    explicit DisplayVBlankMonitorTimer();
++    static std::unique_ptr<DisplayVBlankMonitor> create(PlatformDisplayID);
++    explicit DisplayVBlankMonitorTimer(unsigned refreshRate);
+
+ private:
+     Type type() const override { return Type::Timer; }

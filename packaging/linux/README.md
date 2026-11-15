@@ -1,0 +1,97 @@
+# Native Wayland WebKitGTK runtime
+
+**Experimental: sustained 120 FPS has not been achieved.** See
+[INVESTIGATION.md](INVESTIGATION.md) for measured results and remaining work.
+
+FontCluster uses Tauri/Wry with GTK3 and WebKitGTK's `4.1` ABI (libsoup3).
+`webkitgtk-display-refresh.patch` applies to the official WebKitGTK 2.54.1
+release. It changes the timer fallback's nominal refresh rate to the selected
+GDK monitor's refresh rate, retaining 60 Hz when no rate is available. It also
+preserves fractional milliseconds in the timer interval.
+
+This addresses the 60 Hz fallback when DRM vblank is unavailable. On the affected
+Arch/NVIDIA system, libdrm's `vbltest -M nvidia-drm` returns `EOPNOTSUPP` and the
+WebKit vblank thread waits on a timer. Disabling WebKit's
+`PreferPageRenderingUpdatesNear60FPS` preference alone cannot raise that timer's
+nominal rate.
+
+The existing WebKit screen manager owns monitor information and its display-link
+code owns scheduling. No graph state or application animation scheduler is added.
+Moving the window between monitors uses WebKit's existing display-ID handling.
+Changing a monitor's refresh rate in place still follows upstream's cached
+display-link behavior; restart the application after such a change.
+
+## Build
+
+Install the WebKitGTK development dependencies for the build distribution,
+including GTK3, libsoup3, GStreamer, ICU, HarfBuzz, libdrm, Mesa headers, Wayland
+protocols, Clang/LLD, CMake, Ninja, Ruby with ERB/JSON, Python, Perl, gperf and
+unifdef. Use the same distribution baseline as the intended application bundle.
+An Arch-built runtime is intended for the local Arch build, not as a replacement
+for a bundle targeting an older glibc baseline.
+
+```sh
+bash packaging/linux/build-webkitgtk.sh
+pnpm tauri build --no-bundle
+pnpm tauri bundle --bundles appimage --no-sign \
+  --config '{"bundle":{"createUpdaterArtifacts":false}}'
+bash packaging/linux/bundle-webkitgtk.sh
+```
+
+The WebKit helper verifies the source archive SHA-256, applies the patch, builds
+with four parallel jobs by default, and installs with `DESTDIR` under
+`output/webkitgtk-build/stage`. Set `CMAKE_BUILD_PARALLEL_LEVEL` to adjust memory
+usage. It never installs into the host OS and does not enable test targets.
+
+The bundle helper copies Tauri's generated AppDir into a fresh directory under
+`output/webkitgtk-build`, replaces WebKit and JavaScriptCore together with the
+matching WebKit workers and injected bundle, and invokes the existing Tauri
+linuxdeploy/GTK tools. Those tools resolve dependencies, set RPATHs and relocate
+WebKit's compiled `/usr` paths. `WEBKIT_EXEC_PATH` is a developer-build facility
+upstream and is deliberately not used as a release relocation mechanism.
+
+The resulting local AppImage is printed by the helper. The ordinary Tauri bundle
+and the staged WebKit libraries remain intact. Both scripts accept an alternate
+work directory; the bundle helper also accepts a base AppDir as its second
+argument. `TAURI_BUNDLE_TOOLS_DIR` can point at an alternate Tauri tools cache.
+For offline packaging, set linuxdeploy's `LDAI_RUNTIME_FILE` to a previously
+downloaded official AppImage runtime for the target architecture.
+
+## Runtime inspection
+
+Launch the generated AppImage in the native Wayland session with
+`GDK_BACKEND=wayland`. WebKit's existing `WEBKIT_DRAW_FPS=1` option displays its
+compositor FPS counter. Measure while continuously dragging the graph on the
+120 Hz display; idle content does not continuously render. Confirm filter
+interaction as well as display changes between the 120 Hz and 60 Hz monitors.
+A higher nominal timer rate does not by itself prove sustained 120 fps.
+
+The first private-runtime measurement still reached only 57–59 compositor FPS.
+Further diagnostics confirmed that the display link selected 120 Hz and the
+page requested 120 FPS with the near-60 preference disabled, while GTK's paint
+clock reported a 16,667-microsecond refresh interval. Thus this WebKit patch
+alone does not resolve the observed cap. The GTK3 Wayland/OpenGL frame-clock
+path needs further investigation; a GTK modification is not included here.
+
+On the investigated NVIDIA system, the new AppImage exited with Wayland
+protocol error 71 without `__NV_DISABLE_EXPLICIT_SYNC=1`. It stayed running
+with that per-process setting, matching the earlier working application launch:
+
+```sh
+GDK_BACKEND=wayland __NV_DISABLE_EXPLICIT_SYNC=1 WEBKIT_DRAW_FPS=1 \
+  /path/to/FontCluster-native-wayland.AppImage
+```
+
+This driver workaround is not forced into the bundle. Its need on other systems
+has not been established, and sustained FPS and filter behavior must still be
+checked in the running application.
+
+The Tauri application also disables the near-60-fps preference through WebKit's
+public feature API. Tao's updated native decorations and GTK's named graph
+cursors address the titlebar and SVG cursor scaling separately.
+
+For a distributed modified runtime, keep the exact upstream source archive,
+patch, build instructions and applicable upstream license notices alongside the
+release's corresponding-source materials. Updating WebKit requires refreshing
+the pinned version/hash, reapplying the patch and verifying the private runtime
+and workers together. The host WebKit package does not update a bundled copy.
