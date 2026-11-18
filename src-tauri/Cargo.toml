@@ -82,6 +82,7 @@ semver = "1"
 walkdir = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
 # WebKit's feature API is newer than the bindings used by Wry. Resolve it at
 # runtime so older system WebKit versions can still start the application.
 dlopen2 = "0.8"

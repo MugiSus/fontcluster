@@ -7,6 +7,7 @@ import {
   type Accessor,
   createEffect,
   createMemo,
+  createSignal,
   onCleanup,
   onMount,
 } from 'solid-js';
@@ -116,6 +117,8 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     // --- core: renderer, scene, camera -----------------------------------
     const renderer = new WebGLRenderer({
       canvas,
+      // Graph and list layers use explicit draw order and disable depth tests.
+      depth: false,
       // No MSAA: points, rings and dendrogram edges anti-alias themselves
       // in-shader, so it only adds full-framebuffer cost.
       antialias: false,
@@ -255,11 +258,28 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
 
     // --- shared derived state --------------------------------------------
     const isDark = () => colorMode() === 'dark';
-    // Device pixel ratio, re-read on resize (the only time it changes here); the
-    // renderer and the point sprite both size to it.
-    const pixelRatio = createMemo(() => {
-      props.size();
-      return window.devicePixelRatio;
+    // GTK3 on Wayland renders into an integer-scaled window. Its private
+    // runtime supplies the ratio of physical output pixels to backing pixels.
+    // Keep the browser's page zoom in both the native and ordinary web paths.
+    const root = document.documentElement;
+    const readPixelRatio = () =>
+      window.devicePixelRatio *
+      Number(root.dataset['outputScaleCorrection'] ?? 1);
+    const [pixelRatio, setPixelRatio] = createSignal(readPixelRatio());
+    const syncPixelRatio = () => setPixelRatio(readPixelRatio());
+    const observer = new MutationObserver(syncPixelRatio);
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: ['data-output-scale-correction'],
+    });
+    onCleanup(() => observer.disconnect());
+    createEffect(() => {
+      pixelRatio();
+      const resolution = matchMedia(
+        `(resolution: ${window.devicePixelRatio}dppx)`,
+      );
+      resolution.addEventListener('change', syncPixelRatio);
+      onCleanup(() => resolution.removeEventListener('change', syncPixelRatio));
     });
     const dendrogramActivePredicate = createMemo(() =>
       makeActivePredicate(props.filteredKeys()),

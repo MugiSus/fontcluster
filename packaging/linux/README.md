@@ -32,16 +32,24 @@ for a bundle targeting an older glibc baseline.
 
 ```sh
 bash packaging/linux/build-webkitgtk.sh
+bash packaging/linux/build-gtk3.sh
 pnpm tauri build --no-bundle
 pnpm tauri bundle --bundles appimage --no-sign \
   --config '{"bundle":{"createUpdaterArtifacts":false}}'
-bash packaging/linux/bundle-webkitgtk.sh
+GTK_RUNTIME_STAGE="$PWD/output/gtk-build/stage/usr" bash packaging/linux/bundle-webkitgtk.sh
 ```
 
 The WebKit helper verifies the source archive SHA-256, applies the patch, builds
 with four parallel jobs by default, and installs with `DESTDIR` under
 `output/webkitgtk-build/stage`. Set `CMAKE_BUILD_PARALLEL_LEVEL` to adjust memory
 usage. It never installs into the host OS and does not enable test targets.
+
+The GTK helper requires Meson, GTK3 build dependencies and Wayland protocols.
+It verifies the GTK 3.24.52 archive, applies the Wayland patch and stages the
+matching GDK and GTK libraries locally. Set `GTK_RUNTIME_STAGE` to that
+stage's `usr` directory when packaging. Omitting it builds the WebKit-only
+variant. Keep the GTK archive, patch and applicable license notices with the
+corresponding source for distributed modified binaries.
 
 The bundle helper copies Tauri's generated AppDir into a fresh directory under
 `output/webkitgtk-build`, replaces WebKit and JavaScriptCore together with the
@@ -70,8 +78,16 @@ The first private-runtime measurement still reached only 57–59 compositor FPS.
 Further diagnostics confirmed that the display link selected 120 Hz and the
 page requested 120 FPS with the near-60 preference disabled, while GTK's paint
 clock reported a 16,667-microsecond refresh interval. Thus this WebKit patch
-alone does not resolve the observed cap. The GTK3 Wayland/OpenGL frame-clock
-path needs further investigation; a GTK modification is not included here.
+alone does not resolve the observed cap. The additional GTK patch supplies
+the current monitor interval on the Wayland OpenGL paint path and makes the
+compositor's current output mode available to the Linux WebView adapter.
+FontCluster uses that mode and GDK logical geometry to correct the graph's
+backing resolution on fractionally scaled displays. Other runtimes continue
+to use the browser's device pixel ratio.
+
+On the 4K/120 Hz display at 120% desktop scale the combined build exceeded
+60 FPS in a small window. Maximized graph interaction still reached about
+40 FPS in the user's measurement on November 18.
 
 On the investigated NVIDIA system, the new AppImage exited with Wayland
 protocol error 71 without `__NV_DISABLE_EXPLICIT_SYNC=1`. It stayed running

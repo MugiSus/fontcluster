@@ -14,6 +14,7 @@ dependencies = [
  "fontdb",
  "fs4",
  "google-fonts-subsets",
+ "gtk",
  "image",
  "kodama",
  "mimalloc",

@@ -1,0 +1,41 @@
+--- a/gdk/wayland/gdkwindow-wayland.c
++++ b/gdk/wayland/gdkwindow-wayland.c
+@@ -659,6 +659,22 @@
+   if (window->update_freeze_count > 0)
+     return;
+
++  /* EGL commits bypass on_frame_clock_after_paint(), so frame_callback()
++   * may never supply a refresh interval for GL windows. Seed the current
++   * timings from GDK's monitor instead of leaving the idle clock at 60 Hz.
++   * Re-read each frame to follow monitor moves and mode changes. The frame
++   * clock remains responsible for scheduling; do not invent presentation
++   * timestamps when the compositor has not provided one.
++   */
++  if (window->gl_paint_context != NULL)
++    {
++      GdkMonitor *monitor = gdk_display_get_monitor_at_window (gdk_window_get_display (window), window);
++      int refresh_rate = monitor ? gdk_monitor_get_refresh_rate (monitor) : 0;
++
++      if (refresh_rate > 0)
++        timings->refresh_interval = G_GINT64_CONSTANT (1000000000) / refresh_rate;
++    }
++
+   gdk_frame_clock_get_refresh_info (clock,
+                                     timings->frame_time,
+                                     &refresh_interval, &presentation_time);
+--- a/gdk/wayland/gdkscreen-wayland.c
++++ b/gdk/wayland/gdkscreen-wayland.c
+@@ -1591,6 +1591,13 @@
+       logical_geometry.height /= scale;
+     }
+
++  /* GTK3 exposes logical geometry and an integer buffer scale. Keep the
++   * compositor's current mode available to the app that owns this runtime.
++   * The longest side is independent of output rotation. */
++  g_object_set_data (G_OBJECT (monitor), "fontcluster-output-mode-long-side",
++                     GINT_TO_POINTER (MAX (monitor->output_geometry.width,
++                                           monitor->output_geometry.height)));
++
+   gdk_monitor_set_position (GDK_MONITOR (monitor), logical_geometry.x, logical_geometry.y);
+   gdk_monitor_set_size (GDK_MONITOR (monitor), logical_geometry.width, logical_geometry.height);
+   gdk_monitor_set_connector (GDK_MONITOR (monitor), monitor->name);
