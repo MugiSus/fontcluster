@@ -262,7 +262,7 @@
  
        context = gdk_window_get_paint_gl_context (window, NULL);
        if (context == NULL)
-@@ -2992,16 +2991,31 @@
+@@ -2992,16 +2991,38 @@
            glDisable(GL_BLEND);
            glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
  
@@ -287,9 +287,16 @@
 +          gdk_display_get_rendering_mode (gdk_window_get_display (window)) == GDK_RENDERING_MODE_SIMILAR)
 +        {
 +          double scale = _gdk_window_get_render_scale (window);
-+          cairo_rectangle_t bounds = { 0, 0, MAX (1, clip_box.width) * scale, MAX (1, clip_box.height) * scale };
++          /* Cairo can export a rectangular clip to GL only when its edges
++           * land on device pixels. Match the rounded Wayland buffer on each
++           * axis, including maximized windows sized around a titlebar. */
++          sx = round (window->width * scale) / window->width;
++          sy = round (window->height * scale) / window->height;
++          cairo_rectangle_t bounds = { 0, 0,
++            ceil (MAX (1, clip_box.width) * sx),
++            ceil (MAX (1, clip_box.height) * sy) };
 +          window->current_paint.surface = cairo_recording_surface_create (surface_content, &bounds);
-+          cairo_surface_set_device_scale (window->current_paint.surface, scale, scale);
++          cairo_surface_set_device_scale (window->current_paint.surface, sx, sy);
 +        }
 +      else
 +        window->current_paint.surface = gdk_window_create_similar_surface (window, surface_content,
@@ -298,7 +305,7 @@
        sx = sy = 1;
        cairo_surface_get_device_scale (window->current_paint.surface, &sx, &sy);
        cairo_surface_set_device_offset (window->current_paint.surface, -clip_box.x*sx, -clip_box.y*sy);
-@@ -11854,13 +11868,20 @@
+@@ -11854,13 +11875,20 @@
  /* Returns the *real* unscaled size, which may be a fractional size
     in window scale coordinates. We need this to properly handle GL
     coordinates which are y-flipped in the real coordinates. */
@@ -320,7 +327,7 @@
  
    g_return_if_fail (GDK_IS_WINDOW (window));
  
-@@ -11875,13 +11896,13 @@
+@@ -11875,13 +11903,13 @@
          }
      }
  
