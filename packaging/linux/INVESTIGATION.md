@@ -7,6 +7,20 @@
 - KDEのスケール1.2に対し、GTK3上のWebKitは `devicePixelRatio = 2` を返した。全画面3200×1800 CSSピクセルでは従来のグラフ描画バッファは6400×3600になる。専用GTKが持つ現在の出力モードと論理サイズを使い、グラフの描画倍率を補正した。新しいAppImageの実ウィンドウでは1920×1080 CSSピクセル、補正係数0.6、canvas実寸2304×1296をWeb Inspectorで確認した。
 - このAppImageのグラフでユーザーが確認した合成fpsは、小さいウィンドウで約103、最大化時に約40。同じPCのブラウザーで開いたWebデモは全画面でも約120fpsとの申告。ネイティブ版は60fpsを超えたが、最大化時の120fpsは未達。残る差が生じている描画段階は未特定。
 
+### 同じ公開デモでの比較
+
+同じHDMI画面を4K・120Hz・120%に設定し、公開デモを全画面で開いてグラフを左右にパンした。操作ボタンの背景ぼかしは有効。MiniBrowserはAppImageと同じGTK・WebKitライブラリを読み込み、60fps優先設定を解除した。
+
+| 実行環境 | WebのDPR | canvasの実寸 | 操作中の計測 |
+| --- | ---: | ---: | --- |
+| Chrome / Wayland | 1.2 | 3840×2159 | 500件の `Display::FrameDisplayed` から平均120fps |
+| WebKitGTK MiniBrowser / Wayland | 2 | 6400×3600 | WebKitのコンポジターで約32〜35fps |
+| FontCluster AppImage / Wayland（ローカルのグラフ） | 2、グラフのみ1.2に補正 | 3840×2160 | WebKitのコンポジターで約48〜52fps |
+
+上の2行でTauriを介さずに差を再現した。Chromeは表示イベント、WebKitは合成fpsを測っている。AppImageではグラフのバッファを4Kに補正した後も、GTKのウィンドウ倍率は2だった。WebKitの `ThreadedCompositor::updateSceneAttributes` はページの論理サイズにこの倍率を掛けるため、3200×1800のページを6400×3600で合成する。合成面の画素数はモニターの約2.78倍。これだけでフレーム時間の差をすべて説明できるかは未検証。
+
+同じランタイムの `webkit://gpu/stdout` はNVIDIA OpenGLと表示用の `DMA-BUF: XR24 [Rendering]` を報告した。別項目の `DMA-BUF export strategy: Unavailable` は `MemoryMappedGPUBuffer` のCPUマッピング診断。WebGLの描画結果は `GraphicsContextGLTextureMapperANGLE::prepareForDisplay` がテクスチャとして合成側へ渡すため、この診断値から毎フレームCPUに読み戻しているとは判断できない。
+
 ## 2026-11-16 の記録
 
 ## 対象と到達点

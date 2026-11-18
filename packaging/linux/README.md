@@ -65,6 +65,12 @@ argument. `TAURI_BUNDLE_TOOLS_DIR` can point at an alternate Tauri tools cache.
 For offline packaging, set linuxdeploy's `LDAI_RUNTIME_FILE` to a previously
 downloaded official AppImage runtime for the target architecture.
 
+On KDE Wayland, the window identifies itself as `FontCluster`. For the
+titlebar icon when integrating a portable AppImage, register its
+`FontCluster.desktop` with the desktop, point `Exec` at the installed
+AppImage and install the bundled icon or use its absolute path for `Icon`.
+KWin needs to resolve the entry outside the AppImage mount.
+
 ## Runtime inspection
 
 Launch the generated AppImage in the native Wayland session with

@@ -25,6 +25,9 @@ fn output_scale_correction(view: &WebView) -> Option<f64> {
 }
 
 fn configure_output_scale(view: &WebView) {
+    if !view.display().backend().is_wayland() {
+        return;
+    }
     let update = |view: &WebView, correction: f64| {
         let script =
             format!("document.documentElement.dataset.outputScaleCorrection = '{correction}'");
