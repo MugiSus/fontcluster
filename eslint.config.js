@@ -15,6 +15,12 @@ export default tseslint.config(
   {
     files: ['**/*.{ts,tsx}'],
     ...solid,
+    settings: {
+      tailwindcss: {
+        // Native runtime sources under output/ contain non-web GTK stylesheets.
+        cssFiles: ['src/**/*.css'],
+      },
+    },
     plugins: {
       ...solid.plugins,
       'prettier': prettierPlugin,

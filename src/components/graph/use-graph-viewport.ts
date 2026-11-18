@@ -1,4 +1,12 @@
 import { debounce } from '@solid-primitives/scheduled';
+import { Gesture } from '@use-gesture/vanilla';
+import { getScrollInertia } from '@/lib/scroll-inertia';
+import {
+  animate,
+  cancelFrame,
+  frame,
+  type AnimationPlaybackControls,
+} from 'motion';
 import {
   type Accessor,
   batch,
@@ -38,6 +46,8 @@ interface UseGraphViewportProps {
   /** Magnification relative to fitting the graph bounds with padding. */
   resetZoom: Accessor<number>;
   onViewportChange: (center: GraphCoordinate) => void;
+  isMousePanEnabled: Accessor<boolean>;
+  onTap: (event: PointerEvent) => void;
 }
 
 export interface GraphViewportController {
@@ -47,10 +57,8 @@ export interface GraphViewportController {
   isPanning: Accessor<boolean>;
   getGraphPointFromEvent: (event: MouseEvent) => GraphCoordinate | null;
   refreshViewportRect: () => void;
-  dragPan: (event: MouseEvent) => void;
   zoomToBounds: (bounds: GraphVisibleBounds) => void;
-  startPanDrag: (event: MouseEvent) => void;
-  endPanDrag: () => void;
+  stopInertia: () => void;
   handleWheel: (event: WheelEvent) => void;
   handleZoomIn: (focus?: GraphCoordinate) => void;
   handleZoomOut: (focus?: GraphCoordinate) => void;
@@ -109,31 +117,36 @@ export function useGraphViewport(
   const [viewBox, setViewBox] = createSignal(initialViewBox);
   const [isDragging, setIsDragging] = createSignal(false);
   const [isPanning, setIsPanning] = createSignal(false);
-  const [lastMousePos, setLastMousePos] = createSignal({ x: 0, y: 0 });
+
+  let inertia: AnimationPlaybackControls | undefined;
+  const stopInertia = () => {
+    inertia?.stop();
+    inertia = undefined;
+  };
 
   let latestViewBox = initialViewBox;
-  let viewBoxAnimationFrame: number | undefined;
-
   const getCurrentViewBox = () => latestViewBox;
+
+  const commitViewBox = () => {
+    batch(() => {
+      setViewBox(latestViewBox);
+      props.onViewportChange(getViewBoxCenter(latestViewBox));
+    });
+  };
 
   const queueViewBoxUpdate = (nextViewBox: GraphViewBox) => {
     latestViewBox = nextViewBox;
-    if (viewBoxAnimationFrame) return;
-
-    // eslint-disable-next-line solid/reactivity -- rAF commits staged camera state and emits an interaction event.
-    viewBoxAnimationFrame = window.requestAnimationFrame(() => {
-      batch(() => {
-        setViewBox(latestViewBox);
-        props.onViewportChange(getViewBoxCenter(latestViewBox));
-      });
-      viewBoxAnimationFrame = undefined;
-    });
+    // Motion updates inertia before preRender and draws WebGL in render.
+    // Its queue coalesces input without adding another animation frame.
+    frame.preRender(commitViewBox);
   };
 
   createEffect(
     on(
       resetViewBox,
       (nextViewBox) => {
+        stopInertia();
+        cancelFrame(commitViewBox);
         // Keep layout geometry and its camera framing in the same paint.
         latestViewBox = nextViewBox;
         setViewBox(nextViewBox);
@@ -143,9 +156,8 @@ export function useGraphViewport(
   );
 
   onCleanup(() => {
-    if (viewBoxAnimationFrame) {
-      window.cancelAnimationFrame(viewBoxAnimationFrame);
-    }
+    stopInertia();
+    cancelFrame(commitViewBox);
   });
 
   const zoomFactor = createMemo(() => {
@@ -237,6 +249,7 @@ export function useGraphViewport(
     focusY: number;
     zoomFactor: number;
   }) => {
+    stopInertia();
     queueViewBoxUpdate(
       getZoomedViewBox({
         viewBox: getCurrentViewBox(),
@@ -247,20 +260,8 @@ export function useGraphViewport(
     );
   };
 
-  const dragPan = (event: MouseEvent) => {
-    if (!isDragging()) return;
-
-    const deltaX = event.clientX - lastMousePos().x;
-    const deltaY = event.clientY - lastMousePos().y;
-
-    panByScreenDelta({
-      deltaX: -deltaX,
-      deltaY: -deltaY,
-    });
-    setLastMousePos({ x: event.clientX, y: event.clientY });
-  };
-
   const zoomToBounds = (bounds: GraphVisibleBounds) => {
+    stopInertia();
     const currentViewBox = getCurrentViewBox();
     const rect = props.getSvgElement()?.getBoundingClientRect();
     const nextViewBox = getViewBoxFittingBounds({
@@ -275,19 +276,9 @@ export function useGraphViewport(
     queueViewBoxUpdate(nextViewBox);
   };
 
-  const startPanDrag = (event: MouseEvent) => {
-    event.preventDefault();
-    refreshViewportRect();
-    setIsDragging(true);
-    setLastMousePos({ x: event.clientX, y: event.clientY });
-  };
-
-  const endPanDrag = () => {
-    setIsDragging(false);
-  };
-
   const handleWheel = (event: WheelEvent) => {
     event.preventDefault();
+    stopInertia();
     refreshViewportRect();
 
     const { deltaX, deltaY } = getNormalizedWheelDelta(
@@ -329,8 +320,130 @@ export function useGraphViewport(
   };
 
   const handleReset = () => {
+    stopInertia();
     queueViewBoxUpdate(resetViewBox());
   };
+
+  // Gesture recognition owns pointer capture and multi-touch bookkeeping;
+  // this controller remains the only owner of the graph camera.
+  createEffect(() => {
+    const element = props.getSvgElement();
+    const isMousePanEnabled = props.isMousePanEnabled();
+    if (!element) return;
+    const gestures = new Gesture(
+      element,
+      {
+        onDrag: ({
+          event,
+          first,
+          last,
+          tap,
+          canceled,
+          pinching,
+          touches,
+          cancel,
+          delta,
+          velocity,
+          direction,
+          memo,
+        }) => {
+          if (!(event instanceof PointerEvent)) return;
+          const isMiddleButton: boolean =
+            memo ?? (event.buttons === 4 || event.button === 1);
+          if (
+            event.pointerType !== 'touch' &&
+            !isMousePanEnabled &&
+            !isMiddleButton
+          )
+            return;
+          if (first) {
+            stopInertia();
+            refreshViewportRect();
+          }
+          if (pinching || touches > 1) {
+            cancel();
+            setIsDragging(false);
+            return;
+          }
+          setIsDragging(!last && !canceled && !tap);
+          if (
+            canceled ||
+            event.type === 'pointercancel' ||
+            event.type === 'lostpointercapture'
+          )
+            return;
+          if (tap) {
+            refreshViewportRect();
+            if (!isMiddleButton) props.onTap(event);
+          } else {
+            panByScreenDelta({ deltaX: -delta[0], deltaY: -delta[1] });
+            const speed = Math.hypot(...velocity) * 1000;
+            if (last && speed >= 50) {
+              const { keyframes, duration } = getScrollInertia({
+                velocity: speed,
+                restDelta: 1,
+              });
+              let previous = 0;
+              // Animate screen-space distance along the release velocity.
+              // Motion owns playback; camera updates stay in this adapter.
+              inertia = animate(0, keyframes, {
+                duration,
+                ease: 'linear',
+                onUpdate: (distance) => {
+                  const step = ((distance - previous) * 1000) / speed;
+                  previous = distance;
+                  panByScreenDelta({
+                    deltaX: -step * velocity[0] * direction[0],
+                    deltaY: -step * velocity[1] * direction[1],
+                  });
+                },
+                onComplete: () => {
+                  inertia = undefined;
+                },
+              });
+            }
+          }
+          return isMiddleButton;
+        },
+        onPinch: ({ first, last, origin, offset, delta, memo }) => {
+          if (first) {
+            stopInertia();
+            refreshViewportRect();
+          }
+          setIsDragging(!last);
+          const previousOrigin = (memo ?? origin) as [number, number];
+          const focus = getGraphCoordinateFromClientPoint({
+            clientX: previousOrigin[0],
+            clientY: previousOrigin[1],
+            rect: viewportRect,
+            viewBox: getCurrentViewBox(),
+          });
+          if (focus) {
+            zoomInto({
+              focusX: focus.x,
+              focusY: focus.y,
+              zoomFactor: (offset[0] - delta[0]) / offset[0],
+            });
+            panByScreenDelta({
+              deltaX: previousOrigin[0] - origin[0],
+              deltaY: previousOrigin[1] - origin[1],
+            });
+          }
+          return origin;
+        },
+      },
+      {
+        eventOptions: { passive: false },
+        drag: { filterTaps: true, pointer: { keys: false, buttons: [1, 4] } },
+        pinch: { pinchOnWheel: false, preventDefault: true },
+      },
+    );
+    onCleanup(() => {
+      gestures.destroy();
+      stopInertia();
+      setIsDragging(false);
+    });
+  });
 
   return {
     viewBox,
@@ -339,10 +452,8 @@ export function useGraphViewport(
     isPanning,
     getGraphPointFromEvent,
     refreshViewportRect,
-    dragPan,
     zoomToBounds,
-    startPanDrag,
-    endPanDrag,
+    stopInertia,
     handleWheel,
     handleZoomIn,
     handleZoomOut,

@@ -6,7 +6,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { platform } from '@tauri-apps/plugin-os';
 import { useI18n } from '@/i18n';
 import { appState } from '@/store';
-import { type FontItem } from '@/types/font';
+import { type FontItem, type RenderFontPreview } from '@/types/font';
 import { useElementSize } from '@/hooks/use-element-size';
 import {
   dendrogramArcs,
@@ -29,6 +29,7 @@ import {
 import { fontPoints, getGraphPointByKey } from './font-point-index';
 import { GraphGlLayer } from './gl/graph-gl-layer';
 import { SelectedFontActions } from './selected-font-actions';
+import { SelectedFontPreview } from './selected-font-preview';
 import {
   type CopySelectedFont,
   type GraphCoordinate,
@@ -42,7 +43,8 @@ import { useGraphViewport } from './use-graph-viewport';
 
 const POINTER_DRAG_THRESHOLD_PX = 4;
 
-export interface ViewportZoomControls {
+export interface ViewportControls {
+  handleWheel: (event: WheelEvent) => void;
   zoomIn: () => void;
   zoomOut: () => void;
   resetView: () => void;
@@ -51,6 +53,7 @@ export interface ViewportZoomControls {
 interface GraphViewerProps {
   toolMode: GraphToolMode;
   showImages: boolean;
+  showSamples: boolean;
   showFontNames: boolean;
   showGlow: boolean;
   showList: boolean;
@@ -59,9 +62,8 @@ interface GraphViewerProps {
   sampleImageUrl: (safeName: string) => string | undefined;
   copySelectedFont: CopySelectedFont;
   applySelectedFont?: ((item: FontItem) => Promise<void>) | undefined;
-  onViewportZoomControlsChange?: (
-    controls: ViewportZoomControls | null,
-  ) => void;
+  renderFontPreview?: RenderFontPreview | undefined;
+  onViewportControlsChange?: (controls: ViewportControls | null) => void;
 }
 
 export function GraphViewer(props: GraphViewerProps) {
@@ -77,15 +79,15 @@ export function GraphViewer(props: GraphViewerProps) {
           select: 'default',
         }
       : {
-          grabbing: "url('/cursors/hand-grab.svg') 12 12, grabbing",
-          drag: "url('/cursors/hand.svg') 12 12, grab",
-          zoom: "url('/cursors/zoom-in.svg') 11 11, zoom-in",
-          select: "url('/cursors/mouse-pointer-2.svg') 4 4, default",
+          grabbing: `url('${import.meta.env.BASE_URL}cursors/hand-grab.svg') 12 12, grabbing`,
+          drag: `url('${import.meta.env.BASE_URL}cursors/hand.svg') 12 12, grab`,
+          zoom: `url('${import.meta.env.BASE_URL}cursors/zoom-in.svg') 11 11, zoom-in`,
+          select: `url('${import.meta.env.BASE_URL}cursors/mouse-pointer-2.svg') 4 4, default`,
         };
   const [zoomBounds, setZoomBounds] = createSignal<GraphVisibleBounds | null>(
     null,
   );
-  let svgElement: SVGSVGElement | undefined;
+  const [svgElement, setSvgElement] = createSignal<SVGSVGElement>();
   let zoomStartPoint: GraphCoordinate | null = null;
   let zoomStartScreenPoint: { x: number; y: number } | null = null;
   let isZoomStarted = false;
@@ -93,10 +95,10 @@ export function GraphViewer(props: GraphViewerProps) {
   const { ref: setSvgRef, size: svgSize } = useElementSize<SVGSVGElement>();
   const fontList = useFontList({
     size: svgSize,
-    isVisible: () => props.showList && props.showHud,
+    isVisible: () => props.showList,
   });
   const viewport = useGraphViewport({
-    getSvgElement: () => svgElement,
+    getSvgElement: svgElement,
     svgSize,
     graphWidth: () => activeGraphLayout()?.width ?? GRAPH_SIZE,
     graphHeight: () => activeGraphLayout()?.height ?? GRAPH_SIZE,
@@ -106,6 +108,8 @@ export function GraphViewer(props: GraphViewerProps) {
     },
     resetZoom: () => (activeGraphLayout()?.mode === 'scatter-plot' ? 2.5 : 1),
     onViewportChange: (center) => selection.selectNearestPoint(center),
+    isMousePanEnabled: () => props.toolMode === 'drag',
+    onTap: (event) => selection.selectFromMouseEvent(event),
   });
   const graph = useGraphPoints({
     svgSize,
@@ -217,7 +221,12 @@ export function GraphViewer(props: GraphViewerProps) {
     const point = getGraphPointByKey(key);
     const anchor = selectedDendrogramAnchor();
     if (!point || !anchor) return point;
-    return anchor ? { ...point, x: anchor.x, y: anchor.y } : point;
+    return {
+      ...point,
+      x: anchor.x,
+      y: anchor.y,
+      colorAngle: anchor.colorAngle,
+    };
   };
 
   // When a font is selected, the zoom buttons pivot around it instead of the
@@ -231,7 +240,8 @@ export function GraphViewer(props: GraphViewerProps) {
   };
 
   onMount(() => {
-    props.onViewportZoomControlsChange?.({
+    props.onViewportControlsChange?.({
+      handleWheel: viewport.handleWheel,
       zoomIn: () => viewport.handleZoomIn(getZoomFocus()),
       zoomOut: () => viewport.handleZoomOut(getZoomFocus()),
       resetView: viewport.handleReset,
@@ -239,7 +249,7 @@ export function GraphViewer(props: GraphViewerProps) {
   });
 
   onCleanup(() => {
-    props.onViewportZoomControlsChange?.(null);
+    props.onViewportControlsChange?.(null);
   });
 
   const clearZoom = () => {
@@ -250,15 +260,7 @@ export function GraphViewer(props: GraphViewerProps) {
   };
 
   const handleMouseMove = (event: MouseEvent) => {
-    if (event.buttons === 4) {
-      viewport.dragPan(event);
-      return;
-    }
     if (event.buttons === 1) {
-      if (props.toolMode === 'drag') {
-        viewport.dragPan(event);
-        return;
-      }
       if (props.toolMode === 'zoom') {
         if (
           zoomStartScreenPoint &&
@@ -295,8 +297,8 @@ export function GraphViewer(props: GraphViewerProps) {
     // stays reflow-free.
     viewport.refreshViewportRect();
     if (event.button === 1) {
+      event.preventDefault();
       selection.clearDraggingSelection();
-      viewport.startPanDrag(event);
       return;
     }
     if (event.button === 2 && props.toolMode === 'zoom') {
@@ -310,7 +312,6 @@ export function GraphViewer(props: GraphViewerProps) {
     if (event.button === 0) {
       if (props.toolMode === 'drag') {
         selection.clearDraggingSelection();
-        viewport.startPanDrag(event);
         return;
       }
       if (props.toolMode === 'zoom') {
@@ -329,7 +330,6 @@ export function GraphViewer(props: GraphViewerProps) {
 
   const handleMouseUp = (event: MouseEvent) => {
     if (event.button === 1) {
-      viewport.endPanDrag();
       return;
     }
     if (props.toolMode === 'zoom' && event.button === 2) {
@@ -350,7 +350,6 @@ export function GraphViewer(props: GraphViewerProps) {
       return;
     }
     if (props.toolMode === 'drag') {
-      viewport.endPanDrag();
       return;
     }
     if (props.toolMode === 'zoom') {
@@ -361,17 +360,14 @@ export function GraphViewer(props: GraphViewerProps) {
         viewport.handleZoomIn(zoomStartPoint);
       }
       clearZoom();
-      viewport.endPanDrag();
       return;
     }
     if (props.toolMode === 'select') {
       if (event.button === 0) {
         selection.selectFromMouseEvent(event);
       }
-      viewport.endPanDrag();
       return;
     }
-    viewport.endPanDrag();
   };
 
   return (
@@ -383,7 +379,6 @@ export function GraphViewer(props: GraphViewerProps) {
       onMouseLeave={() => {
         clearZoom();
         selection.clearDraggingSelection();
-        viewport.endPanDrag();
       }}
       onWheel={viewport.handleWheel}
       onContextMenu={(event) => event.preventDefault()}
@@ -440,10 +435,14 @@ export function GraphViewer(props: GraphViewerProps) {
         />
         <svg
           ref={(el) => {
-            svgElement = el;
+            setSvgElement(el);
             setSvgRef(el);
           }}
-          class='relative z-10 size-full select-none'
+          class='relative z-10 size-full touch-none select-none'
+          onPointerDown={(event) => {
+            viewport.stopInertia();
+            if (event.pointerType === 'touch') event.preventDefault();
+          }}
           style={{
             cursor: viewport.isDragging()
               ? cursors.grabbing
@@ -470,8 +469,19 @@ export function GraphViewer(props: GraphViewerProps) {
         </svg>
       </Show>
 
-      <Show when={props.showHud && props.showList}>
+      <Show when={props.showList}>
         <GraphListOverlay list={fontList} />
+      </Show>
+      <Show when={props.showSamples}>
+        <Show when={!appState.ui.isSessionLoading}>
+          <SelectedFontPreview
+            selectedKey={selection.selectedKey}
+            renderFontPreview={props.renderFontPreview}
+            viewBox={viewport.viewBox}
+            size={svgSize}
+            getPointByKey={getSelectedActionAnchorPoint}
+          />
+        </Show>
       </Show>
       <Show when={props.showHud}>
         <SelectedFontActions
@@ -484,7 +494,13 @@ export function GraphViewer(props: GraphViewerProps) {
           applySelectedFont={props.applySelectedFont}
         />
       </Show>
-      <Show when={graph.allPoints().length > 0 && viewport.isPanning()}>
+      <Show
+        when={
+          graph.allPoints().length > 0 &&
+          viewport.isPanning() &&
+          appState.ui.draggingFontSource !== 'list'
+        }
+      >
         <svg
           class='pointer-events-none absolute left-1/2 top-1/2 z-50 size-8 -translate-x-1/2 -translate-y-1/2 text-muted-foreground'
           viewBox='0 0 32 32'

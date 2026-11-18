@@ -2,6 +2,7 @@ import { FILTERED_OPACITY } from '@/components/graph/constants';
 import { activeDendrogramNodeIndexes } from '@/components/graph/dendrogram-topology';
 import { createFontListLayer } from './font-list-layer';
 import { type FontListController } from '@/components/list/use-font-list';
+import { cancelFrame, frame } from 'motion';
 import {
   type Accessor,
   createEffect,
@@ -163,18 +164,12 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     camera.position.z = 10;
 
     // --- on-demand render loop -------------------------------------------
-    // Nothing animates continuously; render a single frame whenever a reactive
-    // dependency or an async texture asks for one. `renderFrame` runs from
-    // requestAnimationFrame — outside Solid's tracking scope — so it reads the
-    // signals/hooks directly (a plain value read, no subscription); the effects
-    // below only schedule a frame when those inputs change. `rafId` is the lone
-    // piece of genuine mutable state: the dedupe token for the pending frame.
-    let rafId: number | undefined;
+    // Share Motion's frame with list inertia and camera commits. The render
+    // phase runs after their updates and Solid effects, with one draw per frame
+    // even when camera, list and async assets all change together.
     let hasRenderedFrame = false;
 
     const renderFrame = () => {
-      rafId = undefined;
-
       const { core, halo } = pointLayer;
       const isDarkMode = isDark();
       const showLabels = hasVisiblePointLabels();
@@ -255,8 +250,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       canvas.style.visibility = '';
     };
     const scheduleRender = () => {
-      if (rafId !== undefined) return;
-      rafId = window.requestAnimationFrame(renderFrame);
+      frame.render(renderFrame);
     };
 
     // --- shared derived state --------------------------------------------
@@ -510,7 +504,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     // --- effect: glow / font-name toggles ---------------------------------
     // `renderFrame` switches between the bloom and straight paths on `glow`
     // and gates the label layer on derived point presentation, but it reads
-    // those accessors untracked (it runs in rAF), so subscribe here.
+    // those accessors untracked, so subscribe here.
     createEffect(() => {
       props.glow();
       hasVisiblePointLabels();
@@ -573,7 +567,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     });
 
     onCleanup(() => {
-      if (rafId !== undefined) window.cancelAnimationFrame(rafId);
+      cancelFrame(renderFrame);
       canvas.removeEventListener(
         'webglcontextrestored',
         restoreDrawingBufferColorSpace,

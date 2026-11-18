@@ -1,24 +1,26 @@
 import type { JSX } from 'solid-js';
-import { GraphUtilityControls } from './utility-controls';
 import { GraphToolbar } from './toolbar';
 import { GraphZoomControls } from './zoom-controls';
 import { type GraphMode } from '@/store';
 import { type GraphToolMode } from './types';
-import { type ViewportZoomControls } from './graph-viewer';
+import { type ViewportControls } from './graph-viewer';
 
 interface GraphControlsProps {
   controlAction?: JSX.Element;
+  utilityControls?: JSX.Element;
   toolMode: GraphToolMode;
   showImages: boolean;
+  showSamples: boolean;
   showFontNames: boolean;
   showGlow: boolean;
   showList: boolean;
   graphMode: GraphMode;
   canCycleGraphMode: boolean;
   isFilterOpen: boolean;
-  zoomControls: ViewportZoomControls | null;
+  zoomControls: ViewportControls | null;
   onToolModeChange: (mode: GraphToolMode) => void;
   onToggleImages: () => void;
+  onToggleSamples: () => void;
   onToggleFontNames: () => void;
   onToggleGlow: () => void;
   onToggleList: () => void;
@@ -32,11 +34,12 @@ export function GraphControls(props: GraphControlsProps) {
       <div class='pointer-events-none absolute right-[3px] top-[3px] z-20 flex items-start gap-1 *:pointer-events-auto'>
         <div class='flex items-center gap-1'>
           {props.controlAction}
-          <GraphUtilityControls />
+          {props.utilityControls}
         </div>
         <GraphToolbar
           toolMode={props.toolMode}
           showImages={props.showImages}
+          showSamples={props.showSamples}
           showFontNames={props.showFontNames}
           showGlow={props.showGlow}
           showList={props.showList}
@@ -45,6 +48,7 @@ export function GraphControls(props: GraphControlsProps) {
           isFilterOpen={props.isFilterOpen}
           onToolModeChange={props.onToolModeChange}
           onToggleImages={props.onToggleImages}
+          onToggleSamples={props.onToggleSamples}
           onToggleFontNames={props.onToggleFontNames}
           onToggleGlow={props.onToggleGlow}
           onToggleList={props.onToggleList}

@@ -7,6 +7,8 @@ node_modules/
 dist/
 /output/webkitgtk-build/
 /output/native-wayland/
+/output/gtk-cadence/
+/output/gtk-build/
 .vite/
 .solid/
 *.tsbuildinfo

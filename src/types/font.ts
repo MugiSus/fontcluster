@@ -79,4 +79,11 @@ export interface FontItem {
   computed?: ComputedData | null;
 }
 
+/** Platform adapter returning the selected sample text and displayable URLs. */
+export type RenderFontPreview = (
+  font: FontMetadata,
+  candidates: readonly (readonly string[])[],
+  fontSize: number,
+) => Promise<{ text: string; url: string }[]>;
+
 export type FontItemRecord = Record<string, FontItem>;

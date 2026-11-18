@@ -18,6 +18,8 @@ import {
 } from 'three';
 import { Text } from 'troika-three-text';
 import { getClusterColorAngle } from '@/lib/cluster-colors';
+import { getFontDisplayName } from '@/lib/font-display-name';
+import { useI18n } from '@/i18n';
 import {
   LIST_MIN_SCALE,
   LIST_MAX_SCALE,
@@ -45,6 +47,7 @@ export function createFontListLayer(props: {
   sampleImageUrl: (safeName: string) => string | undefined;
   requestRender: () => void;
 }) {
+  const { locale } = useI18n();
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 0, -1, 0.1, 100);
   camera.position.z = 10;
@@ -56,7 +59,10 @@ export function createFontListLayer(props: {
       x: LIST_SAMPLE_LEFT,
       anchorX: 'left' as const,
       y: -row.y,
-      width: LIST_SAMPLE_WIDTH * row.scale,
+      width: Math.min(
+        LIST_SAMPLE_WIDTH * row.scale,
+        Math.max(0, props.list.bounds().width - LIST_SAMPLE_LEFT - 8),
+      ),
       height: LIST_SAMPLE_HEIGHT * row.scale,
       color,
       opacity: row.opacity,
@@ -150,15 +156,15 @@ export function createFontListLayer(props: {
           LIST_SAMPLE_WIDTH * row.scale) +
         12;
       entry.text.color = props.isDark() ? 0xd4d4d8 : 0x3f3f46;
-      entry.text.text = row.item.meta.font_name;
+      entry.text.text = getFontDisplayName(row.item.meta, locale());
       entry.text.sync(props.requestRender);
     }
     props.requestRender();
   });
 
   createEffect(() => {
-    const { width, height } = props.list.bounds();
-    camera.right = width;
+    const { x, height } = props.list.bounds();
+    camera.right = Math.max(0, props.size().width - x);
     camera.bottom = -height;
     camera.updateProjectionMatrix();
     props.requestRender();
@@ -179,9 +185,11 @@ export function createFontListLayer(props: {
       const { x, y, width, height } = props.list.bounds();
       if (!props.list.rows().length || width <= 0 || height <= 0) return;
       const size = props.size();
+      // Labels may extend beyond the list's layout and input bounds.
+      const renderWidth = Math.max(0, size.width - x);
       // Three's viewport/scissor APIs use CSS pixels and account for DPR.
-      renderer.setViewport(x, size.height - y - height, width, height);
-      renderer.setScissor(x, size.height - y - height, width, height);
+      renderer.setViewport(x, size.height - y - height, renderWidth, height);
+      renderer.setScissor(x, size.height - y - height, renderWidth, height);
       renderer.setScissorTest(true);
       // eslint-disable-next-line @typescript-eslint/naming-convention -- Three property snapshot
       const previousAutoClear = renderer.autoClear;
