@@ -1,0 +1,82 @@
+--- a/Source/WebKit/UIProcess/API/gtk/WebKitWebViewBase.cpp
++++ b/Source/WebKit/UIProcess/API/gtk/WebKitWebViewBase.cpp
+@@ -434,6 +434,20 @@
+ }
+ #endif
+ 
++static float viewDeviceScaleFactor(GtkWidget* widget)
++{
++#if !USE(GTK4)
++    if (auto* window = gtk_widget_get_window(widget)) {
++        auto* data = g_object_get_data(G_OBJECT(gdk_window_get_toplevel(window)), "fontcluster-wayland-scale-120");
++        // The private GDK publishes Wayland fractional-scale units only when
++        // the window buffers use the compositor's preferred scale.
++        if (data)
++            return GPOINTER_TO_UINT(data) / 120.f;
++    }
++#endif
++    return gtk_widget_get_scale_factor(widget);
++}
++
+ static void refreshInternalScaling(WebKitWebViewBase* self)
+ {
+     // We have for the moment settled on the scheme of entirely trusting
+@@ -918,6 +932,9 @@
+ static gboolean webkitWebViewBaseDraw(GtkWidget* widget, cairo_t* cr)
+ {
+     WebKitWebViewBase* webViewBase = WEBKIT_WEB_VIEW_BASE(widget);
++    // Two outputs can have the same GTK integer scale and different surface
++    // scales. GDK invalidates the window on a preferred-scale event.
++    webViewBase->priv->pageProxy->setIntrinsicDeviceScaleFactor(viewDeviceScaleFactor(widget));
+     auto* drawingArea = static_cast<DrawingAreaProxyCoordinatedGraphics*>(webViewBase->priv->pageProxy->drawingArea());
+     if (!drawingArea)
+         return FALSE;
+@@ -2521,7 +2538,7 @@
+ 
+ static void deviceScaleFactorChanged(WebKitWebViewBase* webkitWebViewBase)
+ {
+-    webkitWebViewBase->priv->pageProxy->setIntrinsicDeviceScaleFactor(gtk_widget_get_scale_factor(GTK_WIDGET(webkitWebViewBase)));
++    webkitWebViewBase->priv->pageProxy->setIntrinsicDeviceScaleFactor(viewDeviceScaleFactor(GTK_WIDGET(webkitWebViewBase)));
+     refreshInternalScaling(webkitWebViewBase);
+ }
+ 
+@@ -2531,8 +2548,11 @@
+ 
+     WebProcessPool& processPool = configuration->processPool();
+     priv->pageProxy = processPool.createWebPage(*priv->pageClient, WTF::move(configuration));
+-    priv->pageProxy->setIntrinsicDeviceScaleFactor(gtk_widget_get_scale_factor(GTK_WIDGET(webkitWebViewBase)));
++    priv->pageProxy->setIntrinsicDeviceScaleFactor(viewDeviceScaleFactor(GTK_WIDGET(webkitWebViewBase)));
+     priv->acceleratedBackingStore = AcceleratedBackingStore::create(*priv->pageProxy);
++#if !USE(GTK4)
++    g_object_set_data(G_OBJECT(webkitWebViewBase), "fontcluster-uses-surface-scale", GINT_TO_POINTER(1));
++#endif
+ 
+     auto& pageConfiguration = priv->pageProxy->configuration();
+     priv->pageProxy->initializeWebPage(pageConfiguration.openedSite(), pageConfiguration.initialSandboxFlags(), pageConfiguration.initialReferrerPolicy());
+--- a/Source/WebKit/UIProcess/gtk/AcceleratedBackingStore.cpp
++++ b/Source/WebKit/UIProcess/gtk/AcceleratedBackingStore.cpp
+@@ -73,6 +73,11 @@
+ IGNORE_CLANG_WARNINGS_END
+ WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_END
+ 
++#if !USE(GTK4)
++// Optional private GDK entry point. The stock GTK3 ABI accepts integer scales.
++extern "C" void gdk_cairo_draw_from_gl_scaled(cairo_t*, GdkWindow*, int, int, double, int, int, int, int) __attribute__((weak));
++#endif
++
+ namespace WebKit {
+ using namespace WebCore;
+ 
+@@ -278,7 +283,11 @@
+ 
+     if (auto textureID = this->textureID()) {
+         cairo_save(cr);
+-        gdk_cairo_draw_from_gl(cr, gtk_widget_get_window(m_webPage->viewWidget()), textureID, GL_TEXTURE, m_webPage->deviceScaleFactor(), 0, 0, m_size.width(), m_size.height());
++        auto* window = gtk_widget_get_window(m_webPage->viewWidget());
++        if (gdk_cairo_draw_from_gl_scaled)
++            gdk_cairo_draw_from_gl_scaled(cr, window, textureID, GL_TEXTURE, deviceScaleFactor(), 0, 0, m_size.width(), m_size.height());
++        else
++            gdk_cairo_draw_from_gl(cr, window, textureID, GL_TEXTURE, deviceScaleFactor(), 0, 0, m_size.width(), m_size.height());
+         cairo_restore(cr);
+         return;
+     }

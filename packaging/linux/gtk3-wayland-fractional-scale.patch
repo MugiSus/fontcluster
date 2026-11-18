@@ -1,0 +1,645 @@
+--- a/gdk/gdkgl.c
++++ b/gdk/gdkgl.c
+@@ -219,9 +219,9 @@
+   GdkGLContextPaintData *paint_data  = gdk_gl_context_get_paint_data (paint_context);
+   GdkGLContextProgram *program;
+   GdkWindow *window = gdk_gl_context_get_window (paint_context);
+-  int window_scale = gdk_window_get_scale_factor (window);
+-  float w = gdk_window_get_width (window) * window_scale;
+-  float h = gdk_window_get_height (window) * window_scale;
++  double window_scale = _gdk_window_get_render_scale (window);
++  float w = round (gdk_window_get_width (window) * window_scale);
++  float h = round (gdk_window_get_height (window) * window_scale);
+   int i;
+   float *vertex_buffer_data;
+ 
+@@ -294,6 +294,19 @@
+ /* x,y,width,height describes a rectangle in the gl render buffer
+    coordinate space, and its top left corner is drawn at the current
+    position according to the cairo translation. */
++
++/* Round edges together so adjacent logical rectangles share a device edge. */
++static cairo_rectangle_int_t
++scaled_rect (cairo_rectangle_int_t rect, double scale)
++{
++  int x = round (rect.x * scale), y = round (rect.y * scale);
++  return (cairo_rectangle_int_t) { x, y,
++    round ((rect.x + rect.width) * scale) - x,
++    round ((rect.y + rect.height) * scale) - y };
++}
++
++_GDK_EXTERN void gdk_cairo_draw_from_gl_scaled (cairo_t *, GdkWindow *, int, int, double,
++                                                int, int, int, int);
+ 
+ /**
+  * gdk_cairo_draw_from_gl:
+@@ -337,10 +350,25 @@
+                         int                   width,
+                         int                   height)
+ {
++  gdk_cairo_draw_from_gl_scaled (cr, window, source, source_type, buffer_scale, x, y, width, height);
++}
++
++void
++gdk_cairo_draw_from_gl_scaled (cairo_t              *cr,
++                        GdkWindow            *window,
++                        int                   source,
++                        int                   source_type,
++                        double                buffer_scale,
++                        int                   x,
++                        int                   y,
++                        int                   width,
++                        int                   height)
++{
+   GdkGLContext *paint_context, *current_context;
+   cairo_surface_t *image;
+   cairo_matrix_t matrix;
+-  int dx, dy, window_scale;
++  int dx, dy;
++  double window_scale;
+   gboolean trivial_transform;
+   cairo_surface_t *group_target;
+   GdkWindow *direct_window, *impl_window;
+@@ -352,7 +380,7 @@
+ 
+   impl_window = window->impl_window;
+ 
+-  window_scale = gdk_window_get_scale_factor (impl_window);
++  window_scale = _gdk_window_get_render_scale (impl_window);
+ 
+   paint_context = gdk_window_get_paint_gl_context (window, NULL);
+   if (paint_context == NULL)
+@@ -476,25 +504,23 @@
+           cairo_rectangle_int_t clip_rect, dest;
+ 
+           cairo_region_get_rectangle (clip_region, i, &clip_rect);
+-          clip_rect.x *= window_scale;
+-          clip_rect.y *= window_scale;
+-          clip_rect.width *= window_scale;
+-          clip_rect.height *= window_scale;
++          clip_rect = scaled_rect (clip_rect, window_scale);
+ 
+           glScissor (clip_rect.x, FLIP_Y (clip_rect.y + clip_rect.height),
+                      clip_rect.width, clip_rect.height);
+ 
+-          dest.x = dx * window_scale;
+-          dest.y = dy * window_scale;
+-          dest.width = width * window_scale / buffer_scale;
+-          dest.height = height * window_scale / buffer_scale;
++          dest.x = round (dx * window_scale);
++          dest.y = round (dy * window_scale);
++          dest.width = round (width * window_scale / buffer_scale);
++          dest.height = round (height * window_scale / buffer_scale);
+ 
+           if (gdk_rectangle_intersect (&clip_rect, &dest, &dest))
+             {
+-              int clipped_src_x = x + (dest.x - dx * window_scale);
+-              int clipped_src_y = y + (height - dest.height - (dest.y - dy * window_scale));
++              double ratio = buffer_scale / window_scale;
++              double clipped_src_x = x + (dest.x - round (dx * window_scale)) * ratio;
++              double clipped_src_y = y + height - (dest.y + dest.height - round (dy * window_scale)) * ratio;
+               glBlitFramebuffer (clipped_src_x, clipped_src_y,
+-                                 (clipped_src_x + dest.width), (clipped_src_y + dest.height),
++                                 (clipped_src_x + dest.width * ratio), (clipped_src_y + dest.height * ratio),
+                                  dest.x, FLIP_Y(dest.y + dest.height),
+                                  dest.x + dest.width, FLIP_Y(dest.y),
+                                  GL_COLOR_BUFFER_BIT, GL_NEAREST);
+@@ -504,8 +530,8 @@
+ 
+                   flushed_rect.x = dest.x / window_scale;
+                   flushed_rect.y = dest.y / window_scale;
+-                  flushed_rect.width = (dest.x + dest.width + window_scale - 1) / window_scale - flushed_rect.x;
+-                  flushed_rect.height = (dest.y + dest.height + window_scale - 1) / window_scale - flushed_rect.y;
++                  flushed_rect.width = ceil ((dest.x + dest.width) / window_scale) - flushed_rect.x;
++                  flushed_rect.height = ceil ((dest.y + dest.height) / window_scale) - flushed_rect.y;
+ 
+                   cairo_region_union_rectangle (impl_window->current_paint.flushed_region,
+                                                 &flushed_rect);
+@@ -591,8 +617,8 @@
+ 
+       cairo_region_get_extents (clip_region, &clip_rect);
+ 
+-      glScissor (clip_rect.x * window_scale, FLIP_Y ((clip_rect.y + clip_rect.height) * window_scale),
+-                 clip_rect.width * window_scale, clip_rect.height * window_scale);
++      clip_rect = scaled_rect (clip_rect, window_scale);
++      glScissor (clip_rect.x, FLIP_Y (clip_rect.y + clip_rect.height), clip_rect.width, clip_rect.height);
+ 
+       n_quads = 0;
+       n_rects = cairo_region_num_rectangles (clip_region);
+@@ -603,25 +629,23 @@
+ 
+           cairo_region_get_rectangle (clip_region, i, &clip_rect);
+ 
+-          clip_rect.x *= window_scale;
+-          clip_rect.y *= window_scale;
+-          clip_rect.width *= window_scale;
+-          clip_rect.height *= window_scale;
+-
+-          dest.x = dx * window_scale;
+-          dest.y = dy * window_scale;
+-          dest.width = width * window_scale / buffer_scale;
+-          dest.height = height * window_scale / buffer_scale;
++          clip_rect = scaled_rect (clip_rect, window_scale);
++
++          dest.x = round (dx * window_scale);
++          dest.y = round (dy * window_scale);
++          dest.width = round (width * window_scale / buffer_scale);
++          dest.height = round (height * window_scale / buffer_scale);
+ 
+           if (gdk_rectangle_intersect (&clip_rect, &dest, &dest))
+             {
+-              int clipped_src_x = x + (dest.x - dx * window_scale);
+-              int clipped_src_y = y + (height - dest.height - (dest.y - dy * window_scale));
++              double ratio = buffer_scale / window_scale;
++              double clipped_src_x = x + (dest.x - round (dx * window_scale)) * ratio;
++              double clipped_src_y = y + height - (dest.y + dest.height - round (dy * window_scale)) * ratio;
+               GdkTexturedQuad quad = {
+                 dest.x, FLIP_Y(dest.y),
+                 dest.x + dest.width, FLIP_Y(dest.y + dest.height),
+-                clipped_src_x / (float)texture_width, (clipped_src_y + dest.height) / (float)texture_height,
+-                (clipped_src_x + dest.width) / (float)texture_width, clipped_src_y / (float)texture_height,
++                clipped_src_x / (float)texture_width, (clipped_src_y + dest.height * ratio) / (float)texture_height,
++                (clipped_src_x + dest.width * ratio) / (float)texture_width, clipped_src_y / (float)texture_height,
+               };
+ 
+               quads[n_quads++] = quad;
+@@ -632,8 +656,8 @@
+ 
+                   flushed_rect.x = dest.x / window_scale;
+                   flushed_rect.y = dest.y / window_scale;
+-                  flushed_rect.width = (dest.x + dest.width + window_scale - 1) / window_scale - flushed_rect.x;
+-                  flushed_rect.height = (dest.y + dest.height + window_scale - 1) / window_scale - flushed_rect.y;
++                  flushed_rect.width = ceil ((dest.x + dest.width) / window_scale) - flushed_rect.x;
++                  flushed_rect.height = ceil ((dest.y + dest.height) / window_scale) - flushed_rect.y;
+ 
+                   cairo_region_union_rectangle (impl_window->current_paint.flushed_region,
+                                                 &flushed_rect);
+@@ -742,7 +766,7 @@
+   GdkWindow *window;
+   int unscaled_window_height;
+   unsigned int texture_id;
+-  int window_scale;
++  double window_scale;
+   double sx, sy;
+   float umax, vmax;
+   gboolean use_texture_rectangle;
+@@ -758,7 +782,7 @@
+   use_texture_rectangle = gdk_gl_context_use_texture_rectangle (paint_context);
+ 
+   window = gdk_gl_context_get_window (paint_context);
+-  window_scale = gdk_window_get_scale_factor (window);
++  window_scale = _gdk_window_get_render_scale (window);
+   gdk_window_get_unscaled_size (window, NULL, &unscaled_window_height);
+ 
+   sx = sy = 1;
+@@ -789,16 +813,15 @@
+     {
+       cairo_region_get_rectangle (region, i, &rect);
+ 
+-      glScissor (rect.x * window_scale, FLIP_Y ((rect.y + rect.height) * window_scale),
+-                 rect.width * window_scale, rect.height * window_scale);
+-
+-      e = rect;
+-      e.x *= sx;
+-      e.y *= sy;
+-      e.x += (int)device_x_offset;
+-      e.y += (int)device_y_offset;
+-      e.width *= sx;
+-      e.height *= sy;
++      cairo_rectangle_int_t pixels = scaled_rect (rect, window_scale);
++      glScissor (pixels.x, FLIP_Y (pixels.y + pixels.height), pixels.width, pixels.height);
++
++      e.x = round (rect.x * sx + device_x_offset);
++      e.y = round (rect.y * sy + device_y_offset);
++      e.width = round ((rect.x + rect.width) * sx + device_x_offset) - e.x;
++      e.height = round ((rect.y + rect.height) * sy + device_y_offset) - e.y;
++      if (e.width <= 0 || e.height <= 0)
++        continue;
+       image = cairo_surface_map_to_image (surface, &e);
+ 
+       gdk_gl_context_upload_texture (paint_context, image, e.width, e.height, target);
+@@ -807,8 +830,8 @@
+ 
+       if (use_texture_rectangle)
+         {
+-          umax = rect.width * sx;
+-          vmax = rect.height * sy;
++          umax = e.width;
++          vmax = e.height;
+         }
+       else
+         {
+@@ -818,8 +841,8 @@
+ 
+       {
+         GdkTexturedQuad quad = {
+-          rect.x * window_scale, FLIP_Y(rect.y * window_scale),
+-          (rect.x + rect.width) * window_scale, FLIP_Y((rect.y + rect.height) * window_scale),
++          pixels.x, FLIP_Y(pixels.y),
++          pixels.x + pixels.width, FLIP_Y(pixels.y + pixels.height),
+           0, 0,
+           umax, vmax,
+         };
+--- a/gdk/gdkinternals.h
++++ b/gdk/gdkinternals.h
+@@ -485,6 +485,7 @@
+ gboolean   _gdk_window_update_viewable   (GdkWindow      *window);
+ GdkGLContext * gdk_window_get_paint_gl_context (GdkWindow *window,
+                                                 GError   **error);
++double _gdk_window_get_render_scale (GdkWindow *window);
+ void gdk_window_get_unscaled_size (GdkWindow *window,
+                                    int *unscaled_width,
+                                    int *unscaled_height);
+--- a/gdk/gdkwindow.c
++++ b/gdk/gdkwindow.c
+@@ -2968,8 +2968,7 @@
+     {
+       GdkGLContext *context;
+ 
+-      int ww = gdk_window_get_width (window) * gdk_window_get_scale_factor (window);
+-      int wh = gdk_window_get_height (window) * gdk_window_get_scale_factor (window);
++      int ww, wh;
+ 
+       context = gdk_window_get_paint_gl_context (window, NULL);
+       if (context == NULL)
+@@ -2992,16 +2991,31 @@
+           glDisable(GL_BLEND);
+           glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+ 
++          double scale = _gdk_window_get_render_scale (window);
++          ww = round (gdk_window_get_width (window) * scale);
++          wh = round (gdk_window_get_height (window) * scale);
+           glViewport (0, 0, ww, wh);
+         }
+     }
+ 
+   if (needs_surface)
+     {
+-      window->current_paint.surface = gdk_window_create_similar_surface (window,
+-                                                                         surface_content,
+-                                                                         MAX (clip_box.width, 1),
+-                                                                         MAX (clip_box.height, 1));
++      /* GTK may paint the window background before the opaque WebKit GL
++       * texture covers it. Record this paint and rasterize only regions the
++       * GL draw leaves exposed, using Cairo's normal replay semantics. */
++      if (window->current_paint.use_gl &&
++          g_object_get_data (G_OBJECT (window), "fontcluster-wayland-scale-120") &&
++          gdk_display_get_rendering_mode (gdk_window_get_display (window)) == GDK_RENDERING_MODE_SIMILAR)
++        {
++          double scale = _gdk_window_get_render_scale (window);
++          cairo_rectangle_t bounds = { 0, 0, MAX (1, clip_box.width) * scale, MAX (1, clip_box.height) * scale };
++          window->current_paint.surface = cairo_recording_surface_create (surface_content, &bounds);
++          cairo_surface_set_device_scale (window->current_paint.surface, scale, scale);
++        }
++      else
++        window->current_paint.surface = gdk_window_create_similar_surface (window, surface_content,
++                                                                           MAX (clip_box.width, 1),
++                                                                           MAX (clip_box.height, 1));
+       sx = sy = 1;
+       cairo_surface_get_device_scale (window->current_paint.surface, &sx, &sy);
+       cairo_surface_set_device_offset (window->current_paint.surface, -clip_box.x*sx, -clip_box.y*sy);
+@@ -11854,13 +11868,20 @@
+ /* Returns the *real* unscaled size, which may be a fractional size
+    in window scale coordinates. We need this to properly handle GL
+    coordinates which are y-flipped in the real coordinates. */
++double
++_gdk_window_get_render_scale (GdkWindow *window)
++{
++  guint32 units = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (window->impl_window), "fontcluster-wayland-scale-120"));
++  return units ? units / 120.0 : gdk_window_get_scale_factor (window);
++}
++
+ void
+ gdk_window_get_unscaled_size (GdkWindow *window,
+                               int *unscaled_width,
+                               int *unscaled_height)
+ {
+   GdkWindowImplClass *impl_class;
+-  gint scale;
++  double scale;
+ 
+   g_return_if_fail (GDK_IS_WINDOW (window));
+ 
+@@ -11875,13 +11896,13 @@
+         }
+     }
+ 
+-  scale = gdk_window_get_scale_factor (window);
++  scale = _gdk_window_get_render_scale (window);
+ 
+   if (unscaled_width)
+-    *unscaled_width = window->width * scale;
++    *unscaled_width = round (window->width * scale);
+ 
+   if (unscaled_height)
+-    *unscaled_height = window->height * scale;
++    *unscaled_height = round (window->height * scale);
+ }
+ 
+ 
+--- a/gdk/wayland/gdkdisplay-wayland.c
++++ b/gdk/wayland/gdkdisplay-wayland.c
+@@ -16,6 +16,7 @@
+  */
+ 
+ #include "config.h"
++#include <math.h>
+ 
+ #include <stdlib.h>
+ #include <string.h>
+@@ -553,6 +554,10 @@
+                           display_wayland->xdg_activation_version);
+     }
+ #endif
++  else if (strcmp (interface, wp_viewporter_interface.name) == 0)
++    display_wayland->viewporter = wl_registry_bind (registry, id, &wp_viewporter_interface, 1);
++  else if (strcmp (interface, wp_fractional_scale_manager_v1_interface.name) == 0)
++    display_wayland->fractional_scale_manager = wl_registry_bind (registry, id, &wp_fractional_scale_manager_v1_interface, 1);
+   else if (strcmp (interface, wp_cursor_shape_manager_v1_interface.name) == 0)
+     {
+       display_wayland->cursor_shape =
+@@ -761,6 +766,8 @@
+ 
+   g_ptr_array_free (display_wayland->monitors, TRUE);
+ 
++  g_clear_pointer (&display_wayland->viewporter, wp_viewporter_destroy);
++  g_clear_pointer (&display_wayland->fractional_scale_manager, wp_fractional_scale_manager_v1_destroy);
+   wl_display_disconnect(display_wayland->wl_display);
+ 
+   G_OBJECT_CLASS (gdk_wayland_display_parent_class)->finalize (object);
+@@ -1294,7 +1301,6 @@
+   struct wl_shm_pool *pool;
+   struct wl_buffer *buffer;
+   GdkWaylandDisplay *display;
+-  uint32_t scale;
+ } GdkWaylandCairoSurfaceData;
+ 
+ static int
+@@ -1409,7 +1415,7 @@
+ _gdk_wayland_display_create_shm_surface (GdkWaylandDisplay *display,
+                                          int                width,
+                                          int                height,
+-                                         guint              scale)
++                                         double             scale)
+ {
+   GdkWaylandCairoSurfaceData *data;
+   cairo_surface_t *surface = NULL;
+@@ -1419,23 +1425,24 @@
+   data = g_new (GdkWaylandCairoSurfaceData, 1);
+   data->display = display;
+   data->buffer = NULL;
+-  data->scale = scale;
+-
+-  stride = cairo_format_stride_for_width (CAIRO_FORMAT_ARGB32, width*scale);
++  int pixel_width = MAX (1, (int) round (width * scale));
++  int pixel_height = MAX (1, (int) round (height * scale));
++
++  stride = cairo_format_stride_for_width (CAIRO_FORMAT_ARGB32, pixel_width);
+ 
+   data->pool = create_shm_pool (display->shm,
+-                                height*scale*stride,
++                                pixel_height*stride,
+                                 &data->buf_length,
+                                 &data->buf);
+ 
+   surface = cairo_image_surface_create_for_data (data->buf,
+                                                  CAIRO_FORMAT_ARGB32,
+-                                                 width*scale,
+-                                                 height*scale,
++                                                 pixel_width,
++                                                 pixel_height,
+                                                  stride);
+ 
+   data->buffer = wl_shm_pool_create_buffer (data->pool, 0,
+-                                            width*scale, height*scale,
++                                            pixel_width, pixel_height,
+                                             stride, WL_SHM_FORMAT_ARGB8888);
+ 
+   cairo_surface_set_user_data (surface, &gdk_wayland_shm_surface_cairo_key,
+--- a/gdk/wayland/gdkdisplay-wayland.h
++++ b/gdk/wayland/gdkdisplay-wayland.h
+@@ -27,6 +27,8 @@
+ #include <wayland-client.h>
+ #include <wayland-cursor.h>
+ #include <wayland-egl.h>
++#include <gdk/wayland/viewporter-client-protocol.h>
++#include <gdk/wayland/fractional-scale-v1-client-protocol.h>
+ #include <gdk/wayland/tablet-unstable-v2-client-protocol.h>
+ #include <gdk/wayland/gtk-shell-client-protocol.h>
+ #include <gdk/wayland/xdg-shell-client-protocol.h>
+@@ -110,6 +112,8 @@
+   struct xdg_activation_v1 *xdg_activation;
+ #endif
+   struct wp_cursor_shape_manager_v1 *cursor_shape;
++  struct wp_viewporter *viewporter;
++  struct wp_fractional_scale_manager_v1 *fractional_scale_manager;
+ 
+   GList *async_roundtrips;
+ 
+--- a/gdk/wayland/gdkglcontext-wayland.c
++++ b/gdk/wayland/gdkglcontext-wayland.c
+@@ -20,6 +20,7 @@
+  */
+ 
+ #include "config.h"
++#include <math.h>
+ 
+ #include "gdkglcontext-wayland.h"
+ #include "gdkdisplay-wayland.h"
+@@ -240,15 +241,21 @@
+       int i, j, n_rects = cairo_region_num_rectangles (damage);
+       EGLint *rects = g_new (EGLint, n_rects * 4);
+       cairo_rectangle_int_t rect;
+-      int window_height = gdk_window_get_height (window);
++      int window_height;
++      double scale = _gdk_window_get_render_scale (window);
++      gdk_window_get_unscaled_size (window, NULL, &window_height);
+ 
+       for (i = 0, j = 0; i < n_rects; i++)
+         {
+           cairo_region_get_rectangle (damage, i, &rect);
+-          rects[j++] = rect.x;
+-          rects[j++] = window_height - rect.height - rect.y;
+-          rects[j++] = rect.width;
+-          rects[j++] = rect.height;
++          int left = round (rect.x * scale);
++          int top = round (rect.y * scale);
++          int right = round ((rect.x + rect.width) * scale);
++          int bottom = round ((rect.y + rect.height) * scale);
++          rects[j++] = left;
++          rects[j++] = window_height - bottom;
++          rects[j++] = right - left;
++          rects[j++] = bottom - top;
+         }
+       eglSwapBuffersWithDamageEXT (display_wayland->egl_display, egl_surface, rects, n_rects);
+       g_free (rects);
+--- a/gdk/wayland/gdkprivate-wayland.h
++++ b/gdk/wayland/gdkprivate-wayland.h
+@@ -245,7 +245,7 @@
+ cairo_surface_t * _gdk_wayland_display_create_shm_surface (GdkWaylandDisplay *display,
+                                                            int                width,
+                                                            int                height,
+-                                                           guint              scale);
++                                                           double             scale);
+ struct wl_buffer *_gdk_wayland_shm_surface_get_wl_buffer (cairo_surface_t *surface);
+ gboolean _gdk_wayland_is_shm_surface (cairo_surface_t *surface);
+ 
+--- a/gdk/wayland/gdkwindow-wayland.c
++++ b/gdk/wayland/gdkwindow-wayland.c
+@@ -16,6 +16,7 @@
+  */
+ 
+ #include "config.h"
++#include <math.h>
+ 
+ #include <netinet/in.h>
+ #include <unistd.h>
+@@ -119,6 +120,8 @@
+     GSList               *outputs;
+ 
+     struct wl_surface    *wl_surface;
++    struct wp_viewport *viewport;
++    struct wp_fractional_scale_v1 *fractional_scale;
+ 
+     struct xdg_surface *xdg_surface;
+     struct xdg_toplevel *xdg_toplevel;
+@@ -386,6 +389,43 @@
+   impl->saved_height = -1;
+ }
+ 
++/* Input and window geometry stay in surface coordinates. Both software and
++ * EGL buffers use the pixel size requested for this particular toplevel. */
++static void
++update_surface_buffers (GdkWindowImplWayland *impl)
++{
++  guint32 units = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (impl->wrapper), "fontcluster-wayland-scale-120"));
++  double scale = units ? units / 120.0 : impl->scale;
++  int width = impl->wrapper->width;
++  int height = impl->wrapper->height;
++
++  if (impl->display_server.egl_window)
++    wl_egl_window_resize (impl->display_server.egl_window,
++                          MAX (1, (int) round (width * scale)),
++                          MAX (1, (int) round (height * scale)), 0, 0);
++  if (units)
++    wp_viewport_set_destination (impl->display_server.viewport, width, height);
++  if (wl_proxy_get_version ((struct wl_proxy *) impl->display_server.wl_surface) >= WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION)
++    wl_surface_set_buffer_scale (impl->display_server.wl_surface, units ? 1 : impl->scale);
++}
++
++static void
++preferred_scale_changed (void *data, struct wp_fractional_scale_v1 *object, uint32_t scale)
++{
++  GdkWindow *window = data;
++  GdkWindowImplWayland *impl = GDK_WINDOW_IMPL_WAYLAND (window->impl);
++  if (!scale)
++    return;
++  g_object_set_data (G_OBJECT (window), "fontcluster-wayland-scale-120", GUINT_TO_POINTER (scale));
++  drop_cairo_surfaces (window);
++  update_surface_buffers (impl);
++  gdk_window_invalidate_rect (window, NULL, TRUE);
++}
++
++static const struct wp_fractional_scale_v1_listener scale_listener = {
++  preferred_scale_changed
++};
++
+ /*
+  * gdk_wayland_window_update_size:
+  * @drawable: a #GdkDrawableImplWayland.
+@@ -414,10 +454,8 @@
+   window->height = height;
+   impl->scale = scale;
+ 
+-  if (impl->display_server.egl_window)
+-    wl_egl_window_resize (impl->display_server.egl_window, width * scale, height * scale, 0, 0);
+   if (impl->display_server.wl_surface)
+-    wl_surface_set_buffer_scale (impl->display_server.wl_surface, scale);
++    update_surface_buffers (impl);
+ 
+   area.x = 0;
+   area.y = 0;
+@@ -908,7 +946,7 @@
+   /* Only set the buffer scale if supported by the compositor */
+   display = GDK_WAYLAND_DISPLAY (gdk_window_get_display (window));
+   if (display->compositor_version >= WL_SURFACE_HAS_BUFFER_SCALE)
+-    wl_surface_set_buffer_scale (impl->display_server.wl_surface, impl->scale);
++    update_surface_buffers (impl);
+ 
+   impl->pending_buffer_attached = TRUE;
+   impl->pending_commit = TRUE;
+@@ -995,8 +1033,8 @@
+           impl->staging_cairo_surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
+                                                                     impl->scale,
+                                                                     impl->scale);
+-          cairo_surface_set_device_scale (impl->staging_cairo_surface,
+-                                          impl->scale, impl->scale);
++          double scale = _gdk_window_get_render_scale (impl->wrapper);
++          cairo_surface_set_device_scale (impl->staging_cairo_surface, scale, scale);
+         }
+     }
+   else if (!impl->staging_cairo_surface)
+@@ -1007,7 +1045,7 @@
+       impl->staging_cairo_surface = _gdk_wayland_display_create_shm_surface (display_wayland,
+                                                                              impl->wrapper->width,
+                                                                              impl->wrapper->height,
+-                                                                             impl->scale);
++                                                                             _gdk_window_get_render_scale (window));
+       cairo_surface_set_user_data (impl->staging_cairo_surface,
+                                    &gdk_wayland_window_cairo_key,
+                                    g_object_ref (impl),
+@@ -1686,6 +1724,12 @@
+ 
+   impl->display_server.wl_surface = wl_compositor_create_surface (display_wayland->compositor);
+   wl_surface_add_listener (impl->display_server.wl_surface, &surface_listener, window);
++  if (window->window_type == GDK_WINDOW_TOPLEVEL && display_wayland->viewporter && display_wayland->fractional_scale_manager)
++    {
++      impl->display_server.viewport = wp_viewporter_get_viewport (display_wayland->viewporter, impl->display_server.wl_surface);
++      impl->display_server.fractional_scale = wp_fractional_scale_manager_v1_get_fractional_scale (display_wayland->fractional_scale_manager, impl->display_server.wl_surface);
++      wp_fractional_scale_v1_add_listener (impl->display_server.fractional_scale, &scale_listener, window);
++    }
+ }
+ 
+ static gboolean
+@@ -3570,6 +3614,9 @@
+           impl->display_server.server_decoration = NULL;
+         }
+ 
++      g_clear_pointer (&impl->display_server.fractional_scale, wp_fractional_scale_v1_destroy);
++      g_clear_pointer (&impl->display_server.viewport, wp_viewport_destroy);
++      g_object_set_data (G_OBJECT (window), "fontcluster-wayland-scale-120", NULL);
+       wl_surface_destroy (impl->display_server.wl_surface);
+       impl->display_server.wl_surface = NULL;
+       g_clear_pointer (&impl->surface_callback, wl_callback_destroy);
+@@ -5239,9 +5286,8 @@
+     {
+       impl->display_server.egl_window =
+         wl_egl_window_create (impl->display_server.wl_surface,
+-                              impl->wrapper->width * impl->scale,
+-                              impl->wrapper->height * impl->scale);
+-      wl_surface_set_buffer_scale (impl->display_server.wl_surface, impl->scale);
++                              1, 1);
++      update_surface_buffers (impl);
+     }
+ 
+   return impl->display_server.egl_window;
+--- a/gdk/wayland/meson.build
++++ b/gdk/wayland/meson.build
+@@ -36,7 +36,7 @@
+ ]
+ 
+ # wayland protocols
+-wlprotocolsdep = dependency('wayland-protocols')
++wlprotocolsdep = dependency('wayland-protocols', version: '>=1.31')
+ proto_dir = wlprotocolsdep.get_variable(pkgconfig: 'pkgdatadir')
+ assert(proto_dir != '', 'Could not get pkgdatadir from wayland-protocols.pc')
+ 
+@@ -52,6 +52,8 @@
+   ['pointer-gestures', 'unstable', 'v1', ],
+   ['xdg-shell', 'unstable', 'v6', ],
+   ['xdg-shell', 'stable', ],
++  ['viewporter', 'stable'],
++  ['fractional-scale', 'staging', 'v1'],
+   ['xdg-foreign', 'unstable', 'v1', ],
+   ['xdg-foreign', 'unstable', 'v2', ],
+   ['tablet', 'unstable', 'v2', ],

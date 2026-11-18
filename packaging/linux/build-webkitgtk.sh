@@ -15,7 +15,6 @@ work_dir=$(cd -- "$work_dir" && pwd)
 webkit_version=2.54.1
 archive="$work_dir/downloads/webkitgtk-$webkit_version.tar.xz"
 source_dir="$work_dir/webkitgtk-$webkit_version"
-refresh_patch="$script_dir/webkitgtk-display-refresh.patch"
 
 if [[ ! -f "$archive" ]]; then
   curl --fail --location --output "$archive" \
@@ -28,9 +27,11 @@ printf '%s  %s\n' \
 if [[ ! -d "$source_dir" ]]; then
   tar -xf "$archive" -C "$work_dir"
 fi
-if ! patch --directory="$source_dir" -p1 --reverse --dry-run --silent < "$refresh_patch"; then
-  patch --directory="$source_dir" -p1 --forward < "$refresh_patch"
-fi
+for patch_file in "$script_dir/webkitgtk-display-refresh.patch" "$script_dir/webkitgtk-wayland-fractional-scale.patch"; do
+  if ! patch --directory="$source_dir" -p1 --reverse --dry-run --silent < "$patch_file"; then
+    patch --directory="$source_dir" -p1 --forward < "$patch_file"
+  fi
+done
 
 # GTK3 + libsoup3 is the ABI used by Tauri/Wry (libwebkit2gtk-4.1.so.0).
 # Keep the sandbox enabled and keep the system's display/GPU backend selection.

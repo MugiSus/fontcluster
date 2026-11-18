@@ -10,6 +10,23 @@ use webkit2gtk::{gio, glib, LoadEvent, WebView, WebViewExt};
 
 fn output_scale_correction(view: &WebView) -> Option<f64> {
     let window = view.window()?.toplevel();
+    // The paired runtime exposes the compositor's surface scale directly as
+    // WebKit's DPR. Only older or integer-only paths need the canvas adjustment.
+    unsafe {
+        if !glib::gobject_ffi::g_object_get_data(
+            view.as_ptr().cast(),
+            c"fontcluster-uses-surface-scale".as_ptr(),
+        )
+        .is_null()
+            && !glib::gobject_ffi::g_object_get_data(
+                window.as_ptr().cast(),
+                c"fontcluster-wayland-scale-120".as_ptr(),
+            )
+            .is_null()
+        {
+            return Some(1.0);
+        }
+    }
     let monitor = view.display().monitor_at_window(&window)?;
     // The app-private GDK stores the wl_output mode as a GINT_TO_POINTER
     // value. It is an integer, never a pointer to dereference.

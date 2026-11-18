@@ -44,8 +44,9 @@ with four parallel jobs by default, and installs with `DESTDIR` under
 `output/webkitgtk-build/stage`. Set `CMAKE_BUILD_PARALLEL_LEVEL` to adjust memory
 usage. It never installs into the host OS and does not enable test targets.
 
-The GTK helper requires Meson, GTK3 build dependencies and Wayland protocols.
-It verifies the GTK 3.24.52 archive, applies the Wayland patch and stages the
+The GTK helper requires Meson, GTK3 build dependencies and wayland-protocols
+1.31 or newer for the fractional-scale-v1 and viewporter descriptions.
+It verifies the GTK 3.24.52 archive, applies the Wayland patches and stages the
 matching GDK and GTK libraries locally. Set `GTK_RUNTIME_STAGE` to that
 stage's `usr` directory when packaging. Omitting it builds the WebKit-only
 variant. Keep the GTK archive, patch and applicable license notices with the
@@ -91,16 +92,30 @@ FontCluster uses that mode and GDK logical geometry to correct the graph's
 backing resolution on fractionally scaled displays. Other runtimes continue
 to use the browser's device pixel ratio.
 
-On the 4K/120 Hz display at 120% desktop scale the combined build exceeded
-60 FPS in a small window. Maximized graph interaction still reached about
-40 FPS in the user's measurement on November 18.
+With the fractional-scale patches, the Wayland toplevel consumes the
+compositor's per-surface preferred scale. GDK allocates its SHM and EGL
+buffers in physical pixels and uses a viewport destination in logical pixels.
+The GTK3 WebView uses the same scale for its page and GL texture. For a
+3200×1800 window at 120%, the canvas and presentation buffers are 3840×2160.
+The Linux adapter keeps the previous canvas correction for older runtimes.
+Compositors without the two protocols retain GTK's integer window buffers.
+
+On these GPU windows GDK uses a Cairo recording surface for the paint that
+precedes GL composition. Opaque WebKit content can cover most of that paint,
+so only the remaining GTK regions need to be rasterized. The change is local
+to the window paint and respects an explicit GDK rendering-mode override.
+
+On the investigated RTX 3060, selecting WebKitGTK's TextureMapper compositor
+with `WEBKIT_USE_SKIA_FOR_COMPOSITION=0` also improved sustained fullscreen
+panning. This is a per-launch choice for that machine. For measurements, use
+`WEBKIT_SHOW_FPS=0.5` to read compositor samples in the Web Inspector.
 
 On the investigated NVIDIA system, the new AppImage exited with Wayland
 protocol error 71 without `__NV_DISABLE_EXPLICIT_SYNC=1`. It stayed running
 with that per-process setting, matching the earlier working application launch:
 
 ```sh
-GDK_BACKEND=wayland __NV_DISABLE_EXPLICIT_SYNC=1 WEBKIT_DRAW_FPS=1 \
+__NV_DISABLE_EXPLICIT_SYNC=1 WEBKIT_USE_SKIA_FOR_COMPOSITION=0 \
   /path/to/FontCluster-native-wayland.AppImage
 ```
 

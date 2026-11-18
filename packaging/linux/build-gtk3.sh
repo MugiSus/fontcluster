@@ -12,7 +12,6 @@ work_dir=$(cd -- "$work_dir" && pwd)
 gtk_version=3.24.52
 archive="$work_dir/gtk-$gtk_version.tar.xz"
 source_dir="$work_dir/gtk-$gtk_version"
-refresh_patch="$script_dir/gtk3-wayland-gl-refresh.patch"
 
 if [[ ! -f "$archive" ]]; then
   curl --fail --location --output "$archive" \
@@ -25,9 +24,11 @@ printf '%s  %s\n' \
 if [[ ! -d "$source_dir" ]]; then
   tar -xf "$archive" -C "$work_dir"
 fi
-if ! patch --directory="$source_dir" -p1 --reverse --dry-run --silent < "$refresh_patch"; then
-  patch --directory="$source_dir" -p1 --forward < "$refresh_patch"
-fi
+for patch_file in "$script_dir/gtk3-wayland-gl-refresh.patch" "$script_dir/gtk3-wayland-fractional-scale.patch"; do
+  if ! patch --directory="$source_dir" -p1 --reverse --dry-run --silent < "$patch_file"; then
+    patch --directory="$source_dir" -p1 --forward < "$patch_file"
+  fi
+done
 
 setup_args=()
 if [[ -f "$work_dir/build/meson-private/coredata.dat" ]]; then
