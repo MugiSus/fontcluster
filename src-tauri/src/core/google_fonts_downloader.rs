@@ -220,15 +220,12 @@ fn fetch_google_font_subset_bytes(
     }
 }
 
-/// Downloads a single font subset into a temporary file.
-///
-/// Used by the preview command to render a Google Font that is not part of any
-/// session. The returned file is deleted when dropped.
-pub(crate) fn download_google_font_subset_temp(
+/// Downloads the subset used by an on-demand Google Fonts preview.
+pub(crate) fn download_google_font_subset(
     family: &str,
     weight: i32,
     text: &str,
-) -> Result<tempfile::NamedTempFile> {
+) -> Result<Vec<u8>> {
     let client = Client::builder()
         .user_agent("Mozilla/5.0 (FontCluster)")
         .build()
@@ -244,12 +241,7 @@ pub(crate) fn download_google_font_subset_temp(
             family, weight
         ))
     })?;
-    let font_bytes = fetch_google_font_subset_bytes(&client, family, weight, &api_weight, text)?;
-    let mut file = tempfile::NamedTempFile::new()
-        .map_err(|e| AppError::Io(format!("Failed to create temporary font file: {}", e)))?;
-    file.write_all(&font_bytes)
-        .map_err(|e| AppError::Io(format!("Failed to write temporary font file: {}", e)))?;
-    Ok(file)
+    fetch_google_font_subset_bytes(&client, family, weight, &api_weight, text)
 }
 
 /// Stateless façade for bulk Google Fonts downloads.

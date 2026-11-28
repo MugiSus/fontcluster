@@ -6,20 +6,22 @@
 //! system fonts are resolved through a lazily-built index so repeated previews
 //! don't re-scan the font database.
 
+mod preview_cache;
+
 use crate::config::{FontData, FontMetadata, FontSource, RenderConfig};
-use crate::core::google_fonts_downloader::download_google_font_subset_temp;
+use crate::core::google_fonts_downloader::download_google_font_subset;
 use crate::core::{session::load_font_data, AppState};
 use crate::error::{AppError, Result};
 use crate::rendering::FontRenderer;
+use preview_cache::PreviewCache;
 use rayon::prelude::*;
-use ritecache::{DiskCacheError, LruDiskCache};
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::fs;
 use std::hash::{Hash, Hasher};
-use std::io::Read;
-use std::path::PathBuf;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 use swash::FontRef;
@@ -35,8 +37,26 @@ const PREVIEW_CACHE_SIZE_LIMIT: u64 = 500 * 1024 * 1024;
 /// requests: the LRU disk cache of PNGs/font subsets and the system-font index.
 #[derive(Default)]
 pub struct FontPreviewCacheState {
-    cache: Mutex<Option<LruDiskCache>>,
+    cache: Mutex<Option<PreviewCache>>,
     system_fonts: Mutex<Option<SystemFontResolver>>,
+}
+
+impl FontPreviewCacheState {
+    fn with_cache<T>(
+        &self,
+        dir: &Path,
+        operation: impl FnOnce(&mut PreviewCache) -> io::Result<T>,
+    ) -> Result<T> {
+        let mut cache = self
+            .cache
+            .lock()
+            .map_err(|_| AppError::Processing("Font preview cache lock poisoned".into()))?;
+        let cache = match cache.as_mut() {
+            Some(cache) => cache,
+            None => cache.insert(PreviewCache::open(dir, PREVIEW_CACHE_SIZE_LIMIT)?),
+        };
+        Ok(operation(cache)?)
+    }
 }
 
 /// Arguments for [`render_font_preview`].
@@ -209,6 +229,7 @@ pub async fn render_font_preview(
 /// disk cache with PNGs; no selection/coverage state is stored separately.
 fn load_preview_font(
     preview_cache_state: &FontPreviewCacheState,
+    cache_dir: &Path,
     font: &FontMetadata,
     candidates: &[Vec<String>],
 ) -> Result<(Vec<u8>, u32)> {
@@ -230,36 +251,19 @@ fn load_preview_font(
     font.weight.hash(&mut hasher);
     text.hash(&mut hasher);
     let key = format!("subset-{:016x}.font", hasher.finish());
-    let cached = preview_cache_state
-        .cache
-        .lock()
-        .map_err(|_| AppError::Processing("Font preview cache lock poisoned".into()))?
-        .as_mut()
-        .ok_or_else(|| AppError::Processing("Font preview cache is not initialized".into()))?
-        .get_file(&key);
-    match cached {
-        Ok(mut file) => {
-            let mut bytes = Vec::new();
-            file.read_to_end(&mut bytes)?;
-            Ok((bytes, 0))
-        }
-        Err(DiskCacheError::FileNotInCache) => {
-            let file = download_google_font_subset_temp(&font.family_name, font.weight, &text)?;
-            let bytes = fs::read(file.path())?;
-            preview_cache_state
-                .cache
-                .lock()
-                .map_err(|_| AppError::Processing("Font preview cache lock poisoned".into()))?
-                .as_mut()
-                .ok_or_else(|| {
-                    AppError::Processing("Font preview cache is not initialized".into())
-                })?
-                .insert_file(&key, file.path())
-                .map_err(|error| AppError::Io(error.to_string()))?;
-            Ok((bytes, 0))
-        }
-        Err(error) => Err(AppError::Io(error.to_string())),
+    if let Some(mut file) =
+        preview_cache_state.with_cache(cache_dir, |cache| cache.get_file(&key))?
+    {
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        return Ok((bytes, 0));
     }
+
+    let bytes = download_google_font_subset(&font.family_name, font.weight, &text)?;
+    let mut file = tempfile::NamedTempFile::new_in(cache_dir.parent().unwrap_or(cache_dir))?;
+    file.write_all(&bytes)?;
+    preview_cache_state.with_cache(cache_dir, |cache| cache.insert_file(&key, file))?;
+    Ok((bytes, 0))
 }
 
 /// Selects from cmap before any rasterisation, then renders/caches each line.
@@ -280,20 +284,13 @@ fn render_font_preview_blocking(
             "Preview candidates and lines must not be empty".into(),
         ));
     }
-    {
-        let mut cache = preview_cache_state
-            .cache
-            .lock()
-            .map_err(|_| AppError::Processing("Font preview cache lock poisoned".into()))?;
-        if cache.is_none() {
-            *cache = Some(
-                LruDiskCache::new(&cache_dir, PREVIEW_CACHE_SIZE_LIMIT)
-                    .map_err(|error| AppError::Io(error.to_string()))?,
-            );
-        }
-    }
-    let (font_data, font_index) =
-        load_preview_font(preview_cache_state, &payload.font, &payload.candidates)?;
+    fs::create_dir_all(&cache_dir)?;
+    let (font_data, font_index) = load_preview_font(
+        preview_cache_state,
+        &cache_dir,
+        &payload.font,
+        &payload.candidates,
+    )?;
     let font = FontRef::from_index(&font_data, font_index as usize)
         .ok_or_else(|| AppError::Font(format!("Failed to parse font face {font_index}")))?;
     let charmap = font.charmap();
@@ -323,44 +320,24 @@ fn render_font_preview_blocking(
             source_hash.hash(&mut hasher);
             text.hash(&mut hasher);
             let key = format!("preview-{:016x}.png", hasher.finish());
-            let (cache_root, cached) = {
-                let mut cache = preview_cache_state
-                    .cache
-                    .lock()
-                    .map_err(|_| AppError::Processing("Font preview cache lock poisoned".into()))?;
-                let cache = cache.as_mut().ok_or_else(|| {
-                    AppError::Processing("Font preview cache is not initialized".into())
-                })?;
-                (cache.path().to_path_buf(), cache.get_file(&key))
-            };
-            match cached {
-                Ok(_) => {}
-                Err(DiskCacheError::FileNotInCache) => {
-                    let output = tempfile::NamedTempFile::new()?;
-                    let renderer = FontRenderer::new(Arc::new(RenderConfig {
-                        text: text.clone(),
-                        font_size: payload.font_size,
-                        output_dir: cache_root.clone(),
-                    }));
-                    renderer.render_data_to_path(&font_data, font_index, output.path())?;
-                    preview_cache_state
-                        .cache
-                        .lock()
-                        .map_err(|_| {
-                            AppError::Processing("Font preview cache lock poisoned".into())
-                        })?
-                        .as_mut()
-                        .ok_or_else(|| {
-                            AppError::Processing("Font preview cache is not initialized".into())
-                        })?
-                        .insert_file(&key, output.path())
-                        .map_err(|error| AppError::Io(error.to_string()))?;
-                }
-                Err(error) => return Err(AppError::Io(error.to_string())),
+            if preview_cache_state
+                .with_cache(&cache_dir, |cache| cache.get_file(&key))?
+                .is_none()
+            {
+                let output =
+                    tempfile::NamedTempFile::new_in(cache_dir.parent().unwrap_or(&cache_dir))?;
+                let renderer = FontRenderer::new(Arc::new(RenderConfig {
+                    text: text.clone(),
+                    font_size: payload.font_size,
+                    output_dir: cache_dir.clone(),
+                }));
+                renderer.render_data_to_path(&font_data, font_index, output.path())?;
+                preview_cache_state
+                    .with_cache(&cache_dir, |cache| cache.insert_file(&key, output))?;
             }
             Ok(FontPreviewLine {
                 text: text.clone(),
-                path: cache_root.join(key).to_string_lossy().into_owned(),
+                path: cache_dir.join(key).to_string_lossy().into_owned(),
             })
         })
         .collect()
@@ -445,13 +422,12 @@ mod tests {
         google.family_name.hash(&mut hasher);
         google.weight.hash(&mut hasher);
         chars.into_iter().collect::<String>().hash(&mut hasher);
+        let mut subset = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+        subset.write_all(bytes).unwrap();
         state
-            .cache
-            .lock()
-            .unwrap()
-            .as_mut()
-            .unwrap()
-            .insert_file(format!("subset-{:016x}.font", hasher.finish()), &font_path)
+            .with_cache(&cache_dir, |cache| {
+                cache.insert_file(&format!("subset-{:016x}.font", hasher.finish()), subset)
+            })
             .unwrap();
         let reused = render(&google, &[&["永", "東"], kana]).unwrap();
         assert_eq!(reused[0].path, fallback[0].path);
