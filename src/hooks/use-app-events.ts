@@ -172,6 +172,7 @@ export function useAppEvents() {
       selectionHistory.redo();
     });
 
-    handleAppUpdateCheck();
+    // Installing a release here would replace the running Tauri dev binary.
+    if (import.meta.env.PROD) void handleAppUpdateCheck();
   });
 }

@@ -178,7 +178,7 @@ fn resolve_system_font(
 ///
 /// Shared by [`crate::commands::load_session`] rather than exposed as its own
 /// command.
-pub fn read_font_items(session_id: &str) -> Result<HashMap<String, FontData>> {
+pub fn read_font_items(session_id: &str, model_id: &str) -> Result<HashMap<String, FontData>> {
     let session_dir = AppState::resolve_session_dir(session_id)?;
     let samples_dir = session_dir.join("samples");
     let mut map = HashMap::new();
@@ -187,9 +187,15 @@ pub fn read_font_items(session_id: &str) -> Result<HashMap<String, FontData>> {
         for entry in fs::read_dir(samples_dir)? {
             let path = entry?.path();
             if path.is_dir() {
-                if let Ok(font_data) =
+                if let Ok(mut font_data) =
                     load_font_data(&session_dir, path.file_name().unwrap().to_str().unwrap())
                 {
+                    if model_id == crate::core::fontclip_attributes::MODEL_ID {
+                        font_data.attribute_scores =
+                            fs::read(path.join("vector.bin")).ok().and_then(|bytes| {
+                                crate::core::fontclip_attributes::attribute_scores(&bytes)
+                            });
+                    }
                     map.insert(font_data.meta.safe_name.clone(), font_data);
                 }
             }

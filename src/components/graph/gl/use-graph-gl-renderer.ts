@@ -12,6 +12,7 @@ import {
 } from 'solid-js';
 import {
   ColorManagement,
+  Group,
   LinearSRGBColorSpace,
   OrthographicCamera,
   Scene,
@@ -56,6 +57,7 @@ import { createGlowCompositor } from './glow-compositor';
 import { createImageLayer, type ImageSpec } from './image-layer';
 import { createPointLayer, makeActivePredicate } from './point-layer';
 import { createRingLayer, type RingSpec } from './ring-layer';
+import { createAttributeProfileLayer } from './attribute-profile-layer';
 import { createScatterGridLayer } from './scatter-grid-layer';
 
 ColorManagement.define({
@@ -79,6 +81,8 @@ export interface UseGraphGlRendererProps {
   selectedKey: Accessor<string | null>;
   selectedDendrogramAnchor: Accessor<DendrogramImageAnchor | null>;
   selectedFamily: Accessor<string | null>;
+  profileStartPoints: Accessor<GraphPointData[]>;
+  profileStartImages: Accessor<GraphPointData[]>;
   visibleDetailKeys: Accessor<Set<string>>;
   showImages: Accessor<boolean>;
   showFontNames: Accessor<boolean>;
@@ -180,7 +184,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
         halo.visible = false;
         dendrogramAliasHaloLayer.halo.visible = false;
         core.visible = true;
-        scatterGridLayer.visible = true;
+        graphBackplate.visible = true;
         dendrogramLayer.visible = true;
         pointLabelLayer.visible = showLabels;
         ringLayer.visible = true;
@@ -202,7 +206,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       halo.visible = true;
       dendrogramAliasHaloLayer.halo.visible = true;
       core.visible = false;
-      scatterGridLayer.visible = false;
+      graphBackplate.visible = false;
       dendrogramLayer.visible = false;
       pointLabelLayer.visible = false;
       ringLayer.visible = false;
@@ -217,7 +221,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       //    the sharp content drawn last.
       halo.visible = false;
       dendrogramAliasHaloLayer.halo.visible = false;
-      scatterGridLayer.visible = true;
+      graphBackplate.visible = true;
       dendrogramLayer.visible = true;
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
@@ -230,7 +234,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       //    glow/background isn't wiped.
       core.visible = true;
       dendrogramAliasHaloLayer.halo.visible = false;
-      scatterGridLayer.visible = false;
+      graphBackplate.visible = false;
       dendrogramLayer.visible = false;
       pointLabelLayer.visible = showLabels;
       ringLayer.visible = true;
@@ -242,7 +246,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       renderer.autoClear = previousAutoClear;
 
       // Leave the scene in a sane default for any stray render.
-      scatterGridLayer.visible = true;
+      graphBackplate.visible = true;
       dendrogramLayer.visible = true;
       dendrogramAliasHaloLayer.halo.visible = false;
       fontListLayer.render(renderer);
@@ -284,7 +288,16 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       }
       return presentations;
     });
+    // Both ends of each profile share its font key and color. Draw them in the
+    // same point pass; the image spacing on either edge is independent.
+    const plottedPoints = createMemo(() => {
+      const starts = props.profileStartPoints();
+      return starts.length ? [...props.points(), ...starts] : props.points();
+    });
     const pointCoreVisibleKeys = createMemo(() => {
+      if (props.profileStartPoints().length) {
+        return new Set(props.points().map((point) => point.key));
+      }
       const keys = new Set<string>();
       for (const presentation of pointPresentations()) {
         if (presentation.showCore) keys.add(presentation.point.key);
@@ -357,6 +370,20 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
         });
       }
 
+      for (const point of props.profileStartImages()) {
+        specs.push({
+          key: `profile-start:${point.key}`,
+          safeName: point.key,
+          x: point.x,
+          y: -point.y,
+          color: getClusterColor({
+            angle: point.colorAngle,
+            colorSpace: graphOutputColorSpace,
+          }),
+          opacity: 1,
+        });
+      }
+
       // Merge-node aliases use the same image thinning as
       // ordinary points upstream. Node keys live in their own namespace: the
       // same font may represent several nodes (and its own leaf) at once, and
@@ -389,7 +416,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
 
     const activeBranchNodes = createMemo<ReadonlySet<number>>(() => {
       const layout = props.layout();
-      return layout && layout.mode !== 'scatter-plot'
+      return layout && 'topology' in layout
         ? activeDendrogramNodeIndexes(layout.topology, props.filteredKeys())
         : new Set<number>();
     });
@@ -446,7 +473,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       requestRender: scheduleRender,
     });
     const pointLayer = createPointLayer({
-      points: props.points,
+      points: plottedPoints,
       colorSpace: graphOutputColorSpace,
       activePredicate: pointActivePredicate,
       coreVisibleKeys: pointCoreVisibleKeys,
@@ -484,7 +511,22 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       sampleImageUrl: props.sampleImageUrl,
       requestRender: scheduleRender,
     });
-    scene.add(scatterGridLayer);
+    const graphBackplate = new Group();
+    graphBackplate.add(
+      scatterGridLayer,
+      createAttributeProfileLayer({
+        layout: () => {
+          const layout = props.layout();
+          return layout?.mode === 'attribute-profile' ? layout : null;
+        },
+        filteredKeys: props.filteredKeys,
+        getPointByKey: props.getPointByKey,
+        colorSpace: graphOutputColorSpace,
+        resolution: props.size,
+        requestRender: scheduleRender,
+      }),
+    );
+    scene.add(graphBackplate);
     scene.add(dendrogramLayer);
     scene.add(pointLabelLayer);
     scene.add(pointLayer.core);

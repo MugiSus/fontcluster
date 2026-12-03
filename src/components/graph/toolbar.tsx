@@ -1,5 +1,6 @@
 import {
   ChartScatterIcon,
+  ChartSplineIcon,
   FilterIcon,
   GitForkIcon,
   HandIcon,
@@ -71,6 +72,8 @@ export function GraphToolbar(props: GraphToolbarProps) {
     switch (props.graphMode) {
       case 'horizontal-tree':
         return t.graph.bottomToolbar.horizontalTreeMode();
+      case 'attribute-profile':
+        return t.graph.bottomToolbar.attributeProfile();
       case 'scatter-plot':
         return t.graph.bottomToolbar.scatterPlotMode();
       default:
@@ -113,6 +116,9 @@ export function GraphToolbar(props: GraphToolbarProps) {
             onClick={() => props.onCycleGraphMode()}
           >
             <Switch fallback={<WaypointsIcon class='size-4' />}>
+              <Match when={props.graphMode === 'attribute-profile'}>
+                <ChartSplineIcon class='size-4' />
+              </Match>
               <Match when={props.graphMode === 'scatter-plot'}>
                 <ChartScatterIcon class='size-4' />
               </Match>

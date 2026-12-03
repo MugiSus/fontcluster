@@ -439,6 +439,8 @@ pub enum FontSource {
 /// A font's metadata paired with any results computed for it so far.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FontData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attribute_scores: Option<Vec<f32>>,
     pub meta: FontMetadata,
     pub computed: Option<ComputedData>,
 }

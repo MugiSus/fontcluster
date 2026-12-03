@@ -26,6 +26,8 @@ interface GraphGlLayerProps {
   selectedKey: Accessor<string | null>;
   selectedDendrogramAnchor: Accessor<DendrogramImageAnchor | null>;
   selectedFamily: Accessor<string | null>;
+  profileStartPoints: Accessor<GraphPointData[]>;
+  profileStartImages: Accessor<GraphPointData[]>;
   visibleDetailKeys: Accessor<Set<string>>;
   showImages: Accessor<boolean>;
   showFontNames: Accessor<boolean>;
@@ -63,6 +65,8 @@ export function GraphGlLayer(props: GraphGlLayerProps) {
     selectedKey: () => props.selectedKey(),
     selectedDendrogramAnchor: () => props.selectedDendrogramAnchor(),
     selectedFamily: () => props.selectedFamily(),
+    profileStartPoints: () => props.profileStartPoints(),
+    profileStartImages: () => props.profileStartImages(),
     visibleDetailKeys: () => props.visibleDetailKeys(),
     showImages: () => props.showImages(),
     showFontNames: () => props.showFontNames(),

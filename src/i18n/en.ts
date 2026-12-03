@@ -143,6 +143,7 @@ export const en = {
       glowMode: 'Glow mode',
       radialTreeMode: 'Radial tree',
       horizontalTreeMode: 'Horizontal tree',
+      attributeProfile: 'Attribute profiles',
       scatterPlotMode: 'Scatter plot',
       filter: 'Filter',
     },
