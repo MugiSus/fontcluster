@@ -522,7 +522,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
         filteredKeys: props.filteredKeys,
         getPointByKey: props.getPointByKey,
         colorSpace: graphOutputColorSpace,
-        resolution: props.size,
+        unitsPerPixel: props.zoomFactor,
         requestRender: scheduleRender,
       }),
     );

@@ -8,14 +8,11 @@ import {
 import type { FontItemRecord } from '@/types/font';
 import type { GraphCoordinate } from '@/components/graph/types';
 
-const AXIS_STEP = 40;
+export const PROFILE_AXIS_STEP = 40;
 const PLOT_HEIGHT = 480;
-const STEPS_PER_AXIS = 8;
-const SEGMENT_WIDTH = AXIS_STEP / STEPS_PER_AXIS;
-export const profileVertexX = (index: number) => index * SEGMENT_WIDTH;
+const PICK_RADIUS_PX = 14;
 // A sample sits one axis spacing beyond each end of the measured attributes.
-const axisVertex = (axis: number) => (axis + 1) * STEPS_PER_AXIS;
-export const profileX = (axis: number) => profileVertexX(axisVertex(axis));
+export const profileX = (axis: number) => (axis + 1) * PROFILE_AXIS_STEP;
 const PROFILE_WIDTH = profileX(PROFILE_ATTRIBUTES.length);
 
 export function createAttributeProfileLayout(fonts: FontItemRecord) {
@@ -29,26 +26,18 @@ export function createAttributeProfileLayout(fonts: FontItemRecord) {
     .ticks(8)
     .map((value) => ({ value, y: profileY(value) }));
   const positionByKey = new Map<string, GraphCoordinate>();
-  // Equal x spacing lets the renderer and distance queries share the exact
-  // polyline without allocating line objects for every font and segment.
   const profiles = new Map<string, Float32Array>();
   rows.forEach(({ item, values }) => {
-    const last = values.length - 1;
+    const heights = new Float32Array(values.length + 2);
+    values.forEach((value, axis) => {
+      heights[axis + 1] = profileY(value);
+    });
+    heights[0] = heights[1]!;
+    heights[heights.length - 1] = heights[heights.length - 2]!;
     positionByKey.set(item.meta.safe_name, {
       x: PROFILE_WIDTH,
-      y: profileY(values[last]!),
+      y: heights[heights.length - 1]!,
     });
-    const heights = new Float32Array(PROFILE_WIDTH / SEGMENT_WIDTH + 1);
-    heights.fill(profileY(values[0]!), 0, axisVertex(0) + 1);
-    heights.fill(profileY(values[last]!), axisVertex(last));
-    for (let axis = 0; axis < last; axis++) {
-      for (let step = 1; step <= STEPS_PER_AXIS; step++) {
-        const t = MathUtils.smoothstep(step / STEPS_PER_AXIS, 0, 1);
-        heights[axisVertex(axis) + step] = profileY(
-          MathUtils.lerp(values[axis]!, values[axis + 1]!, t),
-        );
-      }
-    }
     profiles.set(item.meta.safe_name, heights);
   });
   return {
@@ -73,11 +62,11 @@ export function findProfileOnNearestAxis(
   y: number,
 ) {
   const axis = MathUtils.clamp(
-    Math.round((x - profileX(0)) / AXIS_STEP),
+    Math.round((x - profileX(0)) / PROFILE_AXIS_STEP),
     0,
     PROFILE_ATTRIBUTES.length - 1,
   );
-  const vertex = axisVertex(axis);
+  const vertex = axis + 1;
   let closest: string | undefined;
   let bestDistance = Infinity;
   for (const key of keys) {
@@ -92,50 +81,70 @@ export function findProfileOnNearestAxis(
   return closest;
 }
 
-/** Closest point on the rendered segments, including the two ends. */
+/** Cubic with linear x and horizontal tangents at both measured values. */
+export function profilePath(heights: Float32Array) {
+  let path = `M0,${heights[0]}`;
+  for (let i = 1; i < heights.length; i++) {
+    const x = i * PROFILE_AXIS_STEP;
+    path += ` C${x - (2 * PROFILE_AXIS_STEP) / 3},${heights[i - 1]} ${x - PROFILE_AXIS_STEP / 3},${heights[i]} ${x},${heights[i]}`;
+  }
+  return path;
+}
+
 export function findProfileAt(
   layout: AttributeProfileLayout,
   keys: ReadonlySet<string>,
   x: number,
   y: number,
-  tolerance: number,
+  unitsPerPixel: number,
 ) {
-  const lastSegment = layout.width / SEGMENT_WIDTH - 1;
-  const start = MathUtils.clamp(Math.floor(x / SEGMENT_WIDTH), 0, lastSegment);
+  const radius = PICK_RADIUS_PX * unitsPerPixel;
+  const first = Math.max(0, Math.floor((x - radius) / PROFILE_AXIS_STEP));
+  const last = Math.min(
+    layout.width / PROFILE_AXIS_STEP - 1,
+    Math.floor((x + radius) / PROFILE_AXIS_STEP),
+  );
   const query = new Vector3(x, y, 0);
   const line = new Line3();
   const projected = new Vector3();
-  let bestSquared = tolerance * tolerance;
+  let bestSquared = radius * radius;
   let closest: string | undefined;
-
-  for (const key of keys) {
-    const heights = layout.profiles.get(key);
-    if (!heights) continue;
-    const visit = (i: number) => {
-      line.start.set(profileVertexX(i), heights[i]!, 0);
-      line.end.set(profileVertexX(i + 1), heights[i + 1]!, 0);
-      line.closestPointToPoint(query, true, projected);
-      const squared = projected.distanceToSquared(query);
-      if (squared < bestSquared || (squared === bestSquared && !closest)) {
-        bestSquared = squared;
-        closest = key;
+  for (let span = first; span <= last; span++) {
+    const left = span * PROFILE_AXIS_STEP;
+    const t0 = Math.max(0, (x - radius - left) / PROFILE_AXIS_STEP);
+    const t1 = Math.min(1, (x + radius - left) / PROFILE_AXIS_STEP);
+    for (const key of keys) {
+      const heights = layout.profiles.get(key);
+      if (!heights) continue;
+      const start = heights[span]!;
+      const delta = heights[span + 1]! - start;
+      const y0 = start + delta * MathUtils.smoothstep(t0, 0, 1);
+      const y1 = start + delta * MathUtils.smoothstep(t1, 0, 1);
+      if (y < Math.min(y0, y1) - radius || y > Math.max(y0, y1) + radius)
+        continue;
+      // Cubic chord error <= 6 |delta| dt² / 8. Flatten only the pick
+      // window, to within a quarter of a screen pixel at the current zoom.
+      const steps = Math.max(
+        1,
+        Math.ceil((t1 - t0) * Math.sqrt((3 * Math.abs(delta)) / unitsPerPixel)),
+      );
+      line.end.set(left + t0 * PROFILE_AXIS_STEP, y0, 0);
+      for (let i = 1; i <= steps; i++) {
+        const t = MathUtils.lerp(t0, t1, i / steps);
+        line.start.copy(line.end);
+        line.end.set(
+          left + t * PROFILE_AXIS_STEP,
+          start + delta * MathUtils.smoothstep(t, 0, 1),
+          0,
+        );
+        line.closestPointToPoint(query, true, projected);
+        const squared = projected.distanceToSquared(query);
+        if (squared < bestSquared || (squared === bestSquared && !closest)) {
+          closest = key;
+          bestSquared = squared;
+        }
       }
-    };
-    // Beyond the current best horizontal distance no segment can win.
-    visit(start);
-    for (
-      let i = start - 1;
-      i >= 0 && (x - profileVertexX(i + 1)) ** 2 <= bestSquared;
-      i--
-    )
-      visit(i);
-    for (
-      let i = start + 1;
-      i <= lastSegment && (profileVertexX(i) - x) ** 2 <= bestSquared;
-      i++
-    )
-      visit(i);
-    if (bestSquared === 0) break;
+    }
   }
   return closest;
 }
