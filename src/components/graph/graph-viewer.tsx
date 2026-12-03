@@ -35,7 +35,6 @@ import {
   SAMPLE_IMAGE_BOX_WIDTH_PX,
 } from './constants';
 import { fontPoints, getGraphPointByKey } from './font-point-index';
-import { AttributeProfiles } from './attribute-profiles';
 import { getViewBoxCenter } from './viewbox';
 import {
   findProfileAt,
@@ -101,12 +100,13 @@ export function GraphViewer(props: GraphViewerProps) {
   const [zoomBounds, setZoomBounds] = createSignal<GraphVisibleBounds | null>(
     null,
   );
-  const [svgElement, setSvgElement] = createSignal<SVGSVGElement>();
+  const [viewportElement, setViewportElement] = createSignal<HTMLDivElement>();
   let zoomStartPoint: GraphCoordinate | null = null;
   let zoomStartScreenPoint: { x: number; y: number } | null = null;
   let isZoomStarted = false;
 
-  const { ref: setSvgRef, size: svgSize } = useElementSize<SVGSVGElement>();
+  const { ref: setViewportRef, size: svgSize } =
+    useElementSize<HTMLDivElement>();
   const fontList = useFontList({
     size: svgSize,
     isVisible: () => props.showList,
@@ -117,8 +117,8 @@ export function GraphViewer(props: GraphViewerProps) {
   });
   const profileSideMargin = 175;
   const viewport = useGraphViewport({
-    getSvgElement: svgElement,
-    svgSize,
+    getViewportElement: viewportElement,
+    viewportSize: svgSize,
     graphWidth: () =>
       (activeGraphLayout()?.width ?? GRAPH_SIZE) +
       (profileLayout() ? 2 * profileSideMargin : 0),
@@ -367,7 +367,7 @@ export function GraphViewer(props: GraphViewerProps) {
   };
 
   const handleMouseDown = (event: MouseEvent) => {
-    // Measure the SVG rect once per interaction so the per-move coordinate math
+    // Measure the viewport rect once per interaction so the per-move coordinate math
     // stays reflow-free.
     viewport.refreshViewportRect();
     if (event.button === 1) {
@@ -483,9 +483,18 @@ export function GraphViewer(props: GraphViewerProps) {
         }
       >
         <GraphGlLayer
+          ariaLabel={
+            profileLayout()
+              ? t.graph.bottomToolbar.attributeProfile()
+              : undefined
+          }
           list={fontList}
           layout={activeGraphLayout}
           size={svgSize}
+          zoomBounds={zoomBounds}
+          showCrosshair={() =>
+            viewport.isPanning() && appState.ui.draggingFontSource !== 'list'
+          }
           viewBox={viewport.viewBox}
           zoomFactor={viewport.zoomFactor}
           points={fontPoints}
@@ -509,10 +518,10 @@ export function GraphViewer(props: GraphViewerProps) {
           sessionKey={() => props.sessionKey}
           sampleImageUrl={props.sampleImageUrl}
         />
-        <svg
+        <div
           ref={(el) => {
-            setSvgElement(el);
-            setSvgRef(el);
+            setViewportElement(el);
+            setViewportRef(el);
           }}
           class='relative z-10 size-full touch-none select-none'
           onPointerDown={(event) => {
@@ -524,42 +533,7 @@ export function GraphViewer(props: GraphViewerProps) {
               ? cursors.grabbing
               : cursors[props.toolMode],
           }}
-          viewBox={`${viewport.viewBox().x} ${viewport.viewBox().y} ${viewport.viewBox().width} ${viewport.viewBox().height}`}
-          xmlns='http://www.w3.org/2000/svg'
-          text-rendering='optimizeSpeed'
-        >
-          <Show when={profileLayout()}>
-            {(layout) => (
-              <AttributeProfiles
-                layout={layout()}
-                viewBox={viewport.viewBox()}
-                size={svgSize()}
-                activeKey={previewKey()}
-                startSamples={graph.profileStartImages()}
-                endSamples={graph
-                  .profileEndDetails()
-                  .filter(
-                    (point) => props.showImages || point.key === previewKey(),
-                  )}
-                zoom={viewport.zoomFactor()}
-              />
-            )}
-          </Show>
-          <Show when={zoomBounds()}>
-            {(bounds) => (
-              <rect
-                x={bounds().minX}
-                y={bounds().minY}
-                width={bounds().maxX - bounds().minX}
-                height={bounds().maxY - bounds().minY}
-                stroke='currentColor'
-                stroke-width={1 * viewport.zoomFactor()}
-                stroke-dasharray={`${6 * viewport.zoomFactor()} ${5 * viewport.zoomFactor()}`}
-                class='pointer-events-none fill-foreground/5 stroke-foreground'
-              />
-            )}
-          </Show>
-        </svg>
+        />
       </Show>
 
       <Show when={props.showList}>
@@ -589,24 +563,6 @@ export function GraphViewer(props: GraphViewerProps) {
           copySelectedFont={props.copySelectedFont}
           applySelectedFont={props.applySelectedFont}
         />
-      </Show>
-      <Show
-        when={
-          graph.allPoints().length > 0 &&
-          viewport.isPanning() &&
-          appState.ui.draggingFontSource !== 'list'
-        }
-      >
-        <svg
-          class='pointer-events-none absolute left-1/2 top-1/2 z-50 size-8 -translate-x-1/2 -translate-y-1/2 text-muted-foreground'
-          viewBox='0 0 32 32'
-          fill='none'
-          stroke='currentColor'
-          stroke-width='1'
-          aria-hidden='true'
-        >
-          <path d='M0 16H32M16 0V32' />
-        </svg>
       </Show>
     </div>
   );

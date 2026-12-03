@@ -5,6 +5,7 @@ import {
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
+  type OrthographicCamera,
   ShaderMaterial,
 } from 'three';
 import {
@@ -22,6 +23,7 @@ import {
 import type { GraphPointData } from '@/components/graph/types';
 
 const STRIP_CELLS = 4;
+const SPANS_PER_BATCH = 4;
 
 function createCurveStrip() {
   const geometry = new InstancedBufferGeometry();
@@ -41,6 +43,8 @@ function createCurveStrip() {
 }
 
 export function createAttributeProfileLayer(props: {
+  camera: OrthographicCamera;
+  selectedKey: Accessor<string | null>;
   layout: Accessor<AttributeProfileLayout | null>;
   filteredKeys: Accessor<Set<string>>;
   getPointByKey: (key: string) => GraphPointData | undefined;
@@ -53,6 +57,8 @@ export function createAttributeProfileLayer(props: {
     defines: { STRIP_CELLS: STRIP_CELLS.toFixed(1) },
     uniforms: {
       spanWidth: { value: PROFILE_AXIS_STEP },
+      lineWidth: { value: 1 },
+      opacity: { value: 0.21 },
       unitsPerPixel: { value: 1 },
     },
     vertexShader: profileVertexShader,
@@ -68,41 +74,112 @@ export function createAttributeProfileLayer(props: {
     const rows = Array.from(layout.profiles).filter(([key]) => keys.has(key));
     if (rows.length) {
       const spanCount = layout.width / PROFILE_AXIS_STEP;
-      const spans = new Float32Array(rows.length * spanCount * 3);
       const colors = new Float32Array(rows.length * 3);
-      rows.forEach(([key, heights], row) => {
+      rows.forEach(([key], row) => {
         getClusterColor({
           angle: props.getPointByKey(key)?.colorAngle,
           colorSpace: props.colorSpace,
         }).toArray(colors, row * 3);
-        for (let i = 0; i < spanCount; i++) {
-          const offset = (row * spanCount + i) * 3;
-          spans[offset] = i * PROFILE_AXIS_STEP;
-          spans[offset + 1] = heights[i]!;
-          spans[offset + 2] = heights[i + 1]! - heights[i]!;
-        }
       });
-      const geometry = createCurveStrip();
-      geometry.setAttribute('span', new InstancedBufferAttribute(spans, 3));
-      geometry.setAttribute(
-        'curveColor',
-        new InstancedBufferAttribute(colors, 3, false, spanCount),
-      );
-      geometry.instanceCount = rows.length * spanCount;
-      const curves = new Mesh(geometry, material);
-      curves.frustumCulled = false;
-      curves.renderOrder = -0.5;
-      group.add(curves);
-      onCleanup(() => {
-        group.remove(curves);
-        geometry.dispose();
-      });
+      // Group adjacent intervals so zooming into a few axes doesn't submit
+      // every font's entire profile. The GPU buffers stay static during pan.
+      for (let first = 0; first < spanCount; first += SPANS_PER_BATCH) {
+        const count = Math.min(SPANS_PER_BATCH, spanCount - first);
+        const instances = rows.length * count;
+        const spans = new Float32Array(instances * 3);
+        rows.forEach(([, heights], row) => {
+          for (let i = 0; i < count; i++) {
+            const axis = first + i;
+            const offset = (row * count + i) * 3;
+            spans[offset] = axis * PROFILE_AXIS_STEP;
+            spans[offset + 1] = heights[axis]!;
+            spans[offset + 2] = heights[axis + 1]! - heights[axis]!;
+          }
+        });
+        const geometry = createCurveStrip();
+        geometry.setAttribute('span', new InstancedBufferAttribute(spans, 3));
+        geometry.setAttribute(
+          'curveColor',
+          new InstancedBufferAttribute(colors, 3, false, count),
+        );
+        const curves = new Mesh(geometry, material);
+        const left = first * PROFILE_AXIS_STEP;
+        const right = (first + count) * PROFILE_AXIS_STEP;
+        curves.frustumCulled = false;
+        curves.renderOrder = -0.5;
+        const camera = props.camera;
+        curves.onBeforeRender = () => {
+          geometry.instanceCount =
+            right > camera.left && left < camera.right ? instances : 0;
+        };
+        group.add(curves);
+        onCleanup(() => {
+          group.remove(curves);
+          geometry.dispose();
+        });
+      }
     }
     props.requestRender();
   });
+  const highlightMaterial = material.clone();
+  highlightMaterial.uniforms['opacity']!.value = 1;
+  highlightMaterial.uniforms['lineWidth']!.value = 2;
   createEffect(() => {
-    material.uniforms['unitsPerPixel']!.value = props.unitsPerPixel();
+    const layout = props.layout();
+    if (!layout) return;
+    const count = layout.width / PROFILE_AXIS_STEP;
+    const geometry = createCurveStrip();
+    const spans = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    const color = new InstancedBufferAttribute(
+      new Float32Array(3),
+      3,
+      false,
+      count,
+    );
+    geometry.setAttribute('span', spans);
+    geometry.setAttribute('curveColor', color);
+    geometry.instanceCount = count;
+    const highlight = new Mesh(geometry, highlightMaterial);
+    highlight.frustumCulled = false;
+    highlight.renderOrder = -0.1;
+    group.add(highlight);
+    createEffect(() => {
+      const key = props.selectedKey();
+      const heights =
+        key && props.filteredKeys().has(key) && layout.profiles.get(key);
+      highlight.visible = !!heights;
+      if (heights) {
+        for (let i = 0; i < count; i++) {
+          spans.setXYZ(
+            i,
+            i * PROFILE_AXIS_STEP,
+            heights[i]!,
+            heights[i + 1]! - heights[i]!,
+          );
+        }
+        const { r, g, b } = getClusterColor({
+          angle: props.getPointByKey(key!)?.colorAngle,
+          colorSpace: props.colorSpace,
+        });
+        color.setXYZ(0, r, g, b);
+        spans.needsUpdate = true;
+        color.needsUpdate = true;
+      }
+      props.requestRender();
+    });
+    onCleanup(() => {
+      group.remove(highlight);
+      geometry.dispose();
+    });
   });
-  onCleanup(() => material.dispose());
+  createEffect(() => {
+    const zoom = props.unitsPerPixel();
+    material.uniforms['unitsPerPixel']!.value = zoom;
+    highlightMaterial.uniforms['unitsPerPixel']!.value = zoom;
+  });
+  onCleanup(() => {
+    material.dispose();
+    highlightMaterial.dispose();
+  });
   return group;
 }

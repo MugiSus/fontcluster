@@ -32,6 +32,7 @@ import {
   type GraphPointData,
   type GraphPointLabel,
   type GraphViewBox,
+  type GraphVisibleBounds,
 } from '@/components/graph/types';
 import {
   type DendrogramArc,
@@ -58,6 +59,8 @@ import { createGlowCompositor } from './glow-compositor';
 import { createImageLayer, type ImageSpec } from './image-layer';
 import { createPointLayer, makeActivePredicate } from './point-layer';
 import { createRingLayer, type RingSpec } from './ring-layer';
+import { createViewportOverlay } from './viewport-overlay';
+import { createProfileAxes } from './profile-axes';
 import { createAttributeProfileLayer } from './attribute-profile-layer';
 import { createScatterGridLayer } from './scatter-grid-layer';
 
@@ -76,6 +79,8 @@ export interface UseGraphGlRendererProps {
   size: Accessor<{ width: number; height: number }>;
   viewBox: Accessor<GraphViewBox>;
   zoomFactor: Accessor<number>;
+  zoomBounds: Accessor<GraphVisibleBounds | null>;
+  showCrosshair: Accessor<boolean>;
   points: Accessor<GraphPointData[]>;
   getPointByKey: (key: string) => GraphPointData | undefined;
   filteredKeys: Accessor<Set<string>>;
@@ -177,6 +182,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     let hasRenderedFrame = false;
 
     const renderFrame = () => {
+      profileAxes.positionLabels(camera, props.zoomFactor());
       const { core, halo } = pointLayer;
       const isDarkMode = isDark();
       const showLabels = hasVisiblePointLabels();
@@ -194,7 +200,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
         imageLayer.visible = true;
         renderer.setRenderTarget(null);
         renderer.render(scene, camera);
-        fontListLayer.render(renderer);
+        renderOverlays();
         hasRenderedFrame = true;
         canvas.style.visibility = '';
         return;
@@ -252,7 +258,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       graphBackplate.visible = true;
       dendrogramLayer.visible = true;
       dendrogramAliasHaloLayer.halo.visible = false;
-      fontListLayer.render(renderer);
+      renderOverlays();
       hasRenderedFrame = true;
       canvas.style.visibility = '';
     };
@@ -531,14 +537,35 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       sampleImageUrl: props.sampleImageUrl,
       requestRender: scheduleRender,
     });
+    const renderViewportOverlay = createViewportOverlay({
+      zoomBounds: props.zoomBounds,
+      showCrosshair: props.showCrosshair,
+      zoom: props.zoomFactor,
+      isDark,
+      requestRender: scheduleRender,
+    });
+    const renderOverlays = () => {
+      fontListLayer.render(renderer);
+      renderViewportOverlay(renderer, camera, props.zoomFactor());
+    };
+    const profileLayout = createMemo(() => {
+      const layout = props.layout();
+      return layout?.mode === 'attribute-profile' ? layout : null;
+    });
+    const profileAxes = createProfileAxes({
+      layout: profileLayout,
+      isDark,
+      resolution: props.size,
+      requestRender: scheduleRender,
+    });
     const graphBackplate = new Group();
     graphBackplate.add(
       scatterGridLayer,
+      profileAxes.group,
       createAttributeProfileLayer({
-        layout: () => {
-          const layout = props.layout();
-          return layout?.mode === 'attribute-profile' ? layout : null;
-        },
+        camera,
+        selectedKey: props.selectedKey,
+        layout: profileLayout,
         filteredKeys: props.filteredKeys,
         getPointByKey: props.getPointByKey,
         colorSpace: graphOutputColorSpace,
