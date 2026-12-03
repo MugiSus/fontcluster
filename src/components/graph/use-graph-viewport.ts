@@ -38,8 +38,8 @@ import {
 } from './viewbox';
 
 interface UseGraphViewportProps {
-  getSvgElement: () => SVGSVGElement | undefined;
-  svgSize: Accessor<{ width: number; height: number }>;
+  getViewportElement: () => HTMLElement | undefined;
+  viewportSize: Accessor<{ width: number; height: number }>;
   graphWidth: Accessor<number>;
   graphHeight: Accessor<number>;
   resetCenter: Accessor<GraphCoordinate | undefined>;
@@ -162,7 +162,7 @@ export function useGraphViewport(
 
   const zoomFactor = createMemo(() => {
     const currentViewBox = viewBox();
-    const currentSize = props.svgSize();
+    const currentSize = props.viewportSize();
     if (currentSize.width <= 0 || currentSize.height <= 0) {
       const resetBounds = resetViewBox();
       return Math.max(
@@ -197,12 +197,12 @@ export function useGraphViewport(
     ),
   );
 
-  // Cached SVG client rect. `getBoundingClientRect` forces a layout reflow, so
+  // Cached viewport client rect. `getBoundingClientRect` forces a layout reflow, so
   // we measure it only at interaction starts (and lazily) instead of on every
   // mouse move — the coordinate math itself is then pure arithmetic.
   let viewportRect: DOMRect | null = null;
   const refreshViewportRect = () => {
-    const element = props.getSvgElement();
+    const element = props.getViewportElement();
     viewportRect = element ? element.getBoundingClientRect() : null;
   };
 
@@ -263,7 +263,7 @@ export function useGraphViewport(
   const zoomToBounds = (bounds: GraphVisibleBounds) => {
     stopInertia();
     const currentViewBox = getCurrentViewBox();
-    const rect = props.getSvgElement()?.getBoundingClientRect();
+    const rect = props.getViewportElement()?.getBoundingClientRect();
     const nextViewBox = getViewBoxFittingBounds({
       bounds,
       aspectRatio:
@@ -283,7 +283,7 @@ export function useGraphViewport(
 
     const { deltaX, deltaY } = getNormalizedWheelDelta(
       event,
-      props.getSvgElement(),
+      props.getViewportElement(),
     );
 
     if (event.ctrlKey || event.metaKey) {
@@ -327,7 +327,7 @@ export function useGraphViewport(
   // Gesture recognition owns pointer capture and multi-touch bookkeeping;
   // this controller remains the only owner of the graph camera.
   createEffect(() => {
-    const element = props.getSvgElement();
+    const element = props.getViewportElement();
     const isMousePanEnabled = props.isMousePanEnabled();
     if (!element) return;
     const gestures = new Gesture(

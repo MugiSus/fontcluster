@@ -81,16 +81,6 @@ export function findProfileOnNearestAxis(
   return closest;
 }
 
-/** Cubic with linear x and horizontal tangents at both measured values. */
-export function profilePath(heights: Float32Array) {
-  let path = `M0,${heights[0]}`;
-  for (let i = 1; i < heights.length; i++) {
-    const x = i * PROFILE_AXIS_STEP;
-    path += ` C${x - (2 * PROFILE_AXIS_STEP) / 3},${heights[i - 1]} ${x - PROFILE_AXIS_STEP / 3},${heights[i]} ${x},${heights[i]}`;
-  }
-  return path;
-}
-
 export function findProfileAt(
   layout: AttributeProfileLayout,
   keys: ReadonlySet<string>,
