@@ -195,7 +195,7 @@ export function GraphViewer(props: GraphViewerProps) {
           appState.fonts.filteredKeys,
           x,
           y,
-          5 * viewport.zoomFactor(),
+          viewport.zoomFactor(),
         );
       return key
         ? getGraphPointByKey(key)
@@ -532,6 +532,8 @@ export function GraphViewer(props: GraphViewerProps) {
             {(layout) => (
               <AttributeProfiles
                 layout={layout()}
+                viewBox={viewport.viewBox()}
+                size={svgSize()}
                 activeKey={previewKey()}
                 startSamples={graph.profileStartImages()}
                 endSamples={graph
