@@ -6,6 +6,7 @@ import {
   Show,
   type JSX,
 } from 'solid-js';
+import { PROFILE_ATTRIBUTES } from '@/lib/attribute-profiles';
 import { GraphControls } from './controls';
 import { GraphFilterDock } from './filter-dock';
 import { GraphViewer, type ViewportControls } from './graph-viewer';
@@ -54,6 +55,9 @@ export function GraphContent(props: GraphContentProps) {
     collectAvailableGraphModes(
       appState.dendrogram !== null,
       isScatterAvailable(),
+      Object.values(appState.fonts.displayData).some(
+        (item) => item.attribute_scores?.length === PROFILE_ATTRIBUTES.length,
+      ),
     ),
   );
 

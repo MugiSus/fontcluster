@@ -1,5 +1,10 @@
 import { type Accessor, createMemo } from 'solid-js';
 import { quadtree } from 'd3-quadtree';
+import { activeGraphLayout } from './layouts/active-graph-layout';
+import {
+  SAMPLE_IMAGE_BOX_HEIGHT_PX,
+  SAMPLE_IMAGE_BOX_WIDTH_PX,
+} from './constants';
 import { appState } from '@/store';
 import { collectVisibleCartesianImageKeys } from './cartesian-image-visibility';
 import {
@@ -13,7 +18,11 @@ import {
   fontPoints,
   getVisibleDetailKeys,
 } from './font-point-index';
-import { type GraphViewBox, type GraphVisibleBounds } from './types';
+import {
+  type GraphPointData,
+  type GraphViewBox,
+  type GraphVisibleBounds,
+} from './types';
 
 const VISIBLE_BOUNDS_PADDING = 24;
 
@@ -58,10 +67,65 @@ export function useGraphPoints(props: UseGraphPointsProps) {
     };
   });
 
+  const profileStartPoints = createMemo(() => {
+    const layout = activeGraphLayout();
+    if (layout?.mode !== 'attribute-profile') return [];
+    return fontPoints().map((point) => ({
+      ...point,
+      x: 0,
+      y: layout.profiles.get(point.key)![0]!,
+    }));
+  });
+  const profileEdges = createMemo(() => {
+    const start = profileStartPoints();
+    if (!start.length) return;
+    const keys = appState.fonts.filteredKeys;
+    const visibleByHeight = (points: GraphPointData[]) =>
+      points.filter((point) => keys.has(point.key)).sort((a, b) => a.y - b.y);
+    return {
+      start: visibleByHeight(start),
+      end: visibleByHeight(fontPoints()),
+    };
+  });
+
+  // Keep one readable sample per vertical interval on each outer axis.
+  // Reserve the selected sample's space before filling the remaining gaps.
+  const visibleEdgePoints = (points: GraphPointData[]) => {
+    const bounds = visibleBounds();
+    if (
+      !bounds ||
+      !points.length ||
+      points[0]!.x < bounds.minX ||
+      points[0]!.x > bounds.maxX
+    )
+      return [];
+    const key = appState.ui.draggingFontKey ?? appState.ui.selectedFontKey;
+    const selected = points.find((point) => key === point.key);
+    const gap = (SAMPLE_IMAGE_BOX_HEIGHT_PX + 6) * props.zoomFactor();
+    let nextY = -Infinity;
+    return points.filter((point) => {
+      if (point.y < bounds.minY || point.y > bounds.maxY) return false;
+      if (point === selected) return true;
+      if (point.y < nextY || (selected && Math.abs(point.y - selected.y) < gap))
+        return false;
+      nextY = point.y + gap;
+      return true;
+    });
+  };
+  const profileEndDetails = createMemo(() =>
+    visibleEdgePoints(profileEdges()?.end ?? []),
+  );
+  const profileStartImages = createMemo(() => {
+    const points = visibleEdgePoints(profileEdges()?.start ?? []);
+    if (props.showImages()) return points;
+    const key = appState.ui.draggingFontKey ?? appState.ui.selectedFontKey;
+    return points.filter((point) => point.key === key);
+  });
   const visibleDetailKeys = createMemo(() => {
+    if (profileEdges())
+      return new Set(profileEndDetails().map((point) => point.key));
     const bounds = visibleBounds();
     if (!bounds) return new Set<string>();
-
     return getVisibleDetailKeys(
       bounds,
       props.zoomFactor(),
@@ -69,6 +133,26 @@ export function useGraphPoints(props: UseGraphPointsProps) {
       props.showFontNames(),
     );
   });
+
+  const findProfileSample = (x: number, y: number) => {
+    const layout = activeGraphLayout();
+    if (layout?.mode !== 'attribute-profile') return;
+    const radius = (SAMPLE_IMAGE_BOX_HEIGHT_PX * props.zoomFactor()) / 2;
+    const isLeft = x < layout.width / 2;
+    const sampleX = isLeft ? 0 : layout.width;
+    if (
+      Math.abs(x - sampleX) >
+      (SAMPLE_IMAGE_BOX_WIDTH_PX * props.zoomFactor()) / 2
+    )
+      return;
+    const selected = appState.ui.draggingFontKey ?? appState.ui.selectedFontKey;
+    const samples = isLeft ? profileStartImages() : profileEndDetails();
+    return samples.find(
+      (point) =>
+        (props.showImages() || point.key === selected) &&
+        Math.abs(y - point.y) <= radius,
+    );
+  };
 
   const selectableDendrogramAnchors = createMemo(() =>
     dendrogramImageAnchors().filter((point) =>
@@ -113,6 +197,10 @@ export function useGraphPoints(props: UseGraphPointsProps) {
 
   return {
     allPoints: fontPoints,
+    profileStartPoints,
+    profileStartImages,
+    profileEndDetails,
+    findProfileSample,
     visibleDetailKeys,
     visibleDendrogramImageKeys,
     findSelectablePoint,

@@ -1,6 +1,14 @@
 import { useFontList } from '@/components/list/use-font-list';
 import { GraphListOverlay } from '@/components/list/graph-list-overlay';
-import { Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import {
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+} from 'solid-js';
 import { CircleSlash2Icon, LoaderIcon } from 'lucide-solid';
 import { isTauri } from '@tauri-apps/api/core';
 import { platform } from '@tauri-apps/plugin-os';
@@ -27,6 +35,12 @@ import {
   SAMPLE_IMAGE_BOX_WIDTH_PX,
 } from './constants';
 import { fontPoints, getGraphPointByKey } from './font-point-index';
+import { AttributeProfiles } from './attribute-profiles';
+import { getViewBoxCenter } from './viewbox';
+import {
+  findProfileAt,
+  findProfileOnNearestAxis,
+} from './layouts/attribute-profile-layout';
 import { GraphGlLayer } from './gl/graph-gl-layer';
 import { SelectedFontActions } from './selected-font-actions';
 import { SelectedFontPreview } from './selected-font-preview';
@@ -97,17 +111,32 @@ export function GraphViewer(props: GraphViewerProps) {
     size: svgSize,
     isVisible: () => props.showList,
   });
+  const profileLayout = createMemo(() => {
+    const layout = activeGraphLayout();
+    return layout?.mode === 'attribute-profile' ? layout : null;
+  });
+  const profileSideMargin = 175;
   const viewport = useGraphViewport({
     getSvgElement: svgElement,
     svgSize,
-    graphWidth: () => activeGraphLayout()?.width ?? GRAPH_SIZE,
+    graphWidth: () =>
+      (activeGraphLayout()?.width ?? GRAPH_SIZE) +
+      (profileLayout() ? 2 * profileSideMargin : 0),
     graphHeight: () => activeGraphLayout()?.height ?? GRAPH_SIZE,
     resetCenter: () => {
       const layout = activeGraphLayout();
+      if (layout?.mode === 'attribute-profile') {
+        return {
+          x: layout.width / 2,
+          y: layout.height / 2,
+        };
+      }
       return layout?.mode === 'scatter-plot' ? layout.origin : undefined;
     },
     resetZoom: () => (activeGraphLayout()?.mode === 'scatter-plot' ? 2.5 : 1),
-    onViewportChange: (center) => selection.selectNearestPoint(center),
+    onViewportChange: (center) => {
+      if (!profileLayout()) selection.selectNearestPoint(center);
+    },
     isMousePanEnabled: () => props.toolMode === 'drag',
     onTap: (event) => selection.selectFromMouseEvent(event),
   });
@@ -155,11 +184,56 @@ export function GraphViewer(props: GraphViewerProps) {
   const selection = useGraphSelection({
     getGraphPointFromEvent: viewport.getGraphPointFromEvent,
     getSelectionRadius: () => 40 * viewport.zoomFactor(),
-    findSelectablePoint: graph.findSelectablePoint,
-    findNearestSelectablePoint: graph.findNearestSelectablePoint,
+    findSelectablePoint: (x, y, radius) => {
+      const sample = graph.findProfileSample(x, y);
+      if (sample) return sample;
+      const layout = profileLayout();
+      const key =
+        layout &&
+        findProfileAt(
+          layout,
+          appState.fonts.filteredKeys,
+          x,
+          y,
+          5 * viewport.zoomFactor(),
+        );
+      return key
+        ? getGraphPointByKey(key)
+        : graph.findSelectablePoint(x, y, radius);
+    },
+    findNearestSelectablePoint: (x, y) => {
+      const layout = profileLayout();
+      if (!layout) return graph.findNearestSelectablePoint(x, y);
+      const key = findProfileOnNearestAxis(
+        layout,
+        appState.fonts.filteredKeys,
+        x,
+        y,
+      );
+      return key ? getGraphPointByKey(key) : undefined;
+    },
     findDendrogramAnchor,
     findDendrogramPoint,
     copySelectedFont: (options) => props.copySelectedFont(options),
+  });
+
+  // Include layout entry, reset and filter changes. A click or list selection
+  // alone must not cause the camera to select the center again.
+  createEffect(
+    on(
+      () =>
+        profileLayout() && [viewport.viewBox(), appState.fonts.filteredKeys],
+      (profileView) => {
+        if (profileView)
+          selection.selectNearestPoint(getViewBoxCenter(viewport.viewBox()));
+      },
+    ),
+  );
+
+  const previewKey = createMemo(() => {
+    if (!profileLayout()) return selection.selectedKey();
+    const key = selection.selectedKey();
+    return key && appState.fonts.filteredKeys.has(key) ? key : null;
   });
 
   // Curve geometry only changes at half-octave zoom thresholds. Sampling uses
@@ -421,6 +495,8 @@ export function GraphViewer(props: GraphViewerProps) {
           selectedDendrogramAnchor={selectedDendrogramAnchor}
           selectedFamily={selection.selectedFamilyName}
           visibleDetailKeys={graph.visibleDetailKeys}
+          profileStartPoints={graph.profileStartPoints}
+          profileStartImages={graph.profileStartImages}
           showImages={() => props.showImages}
           showFontNames={() => props.showFontNames}
           glow={() => props.showGlow}
@@ -452,6 +528,21 @@ export function GraphViewer(props: GraphViewerProps) {
           xmlns='http://www.w3.org/2000/svg'
           text-rendering='optimizeSpeed'
         >
+          <Show when={profileLayout()}>
+            {(layout) => (
+              <AttributeProfiles
+                layout={layout()}
+                activeKey={previewKey()}
+                startSamples={graph.profileStartImages()}
+                endSamples={graph
+                  .profileEndDetails()
+                  .filter(
+                    (point) => props.showImages || point.key === previewKey(),
+                  )}
+                zoom={viewport.zoomFactor()}
+              />
+            )}
+          </Show>
           <Show when={zoomBounds()}>
             {(bounds) => (
               <rect
@@ -475,8 +566,11 @@ export function GraphViewer(props: GraphViewerProps) {
       <Show when={props.showSamples}>
         <Show when={!appState.ui.isSessionLoading}>
           <SelectedFontPreview
-            selectedKey={selection.selectedKey}
-            renderFontPreview={props.renderFontPreview}
+            selectedKey={previewKey}
+            sampleImageUrl={profileLayout() ? props.sampleImageUrl : undefined}
+            renderFontPreview={
+              profileLayout() ? undefined : props.renderFontPreview
+            }
             viewBox={viewport.viewBox}
             size={svgSize}
             getPointByKey={getSelectedActionAnchorPoint}

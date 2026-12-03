@@ -131,6 +131,7 @@ export const ja: Dictionary = {
       glowMode: '光彩',
       radialTreeMode: '放射木',
       horizontalTreeMode: '水平木',
+      attributeProfile: '属性の平行座標',
       scatterPlotMode: '散布図',
       filter: '絞り込み',
     },

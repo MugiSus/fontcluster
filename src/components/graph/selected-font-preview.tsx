@@ -11,6 +11,7 @@ import type { GraphPointData, GraphViewBox } from './types';
 
 export function SelectedFontPreview(props: {
   selectedKey: Accessor<string | null>;
+  sampleImageUrl?: ((key: string) => string | undefined) | undefined;
   renderFontPreview?: RenderFontPreview | undefined;
   viewBox: Accessor<GraphViewBox>;
   size: Accessor<{ width: number; height: number }>;
@@ -18,6 +19,13 @@ export function SelectedFontPreview(props: {
 }) {
   const { displayName, preview, isDebouncing, isLoading } =
     useSelectedFontPreview(props);
+  const images = createMemo(() => {
+    const rendered = !preview.error && preview();
+    if (rendered && rendered.length) return rendered;
+    const key = props.selectedKey();
+    const url = key && props.sampleImageUrl?.(key);
+    return url ? [{ url, text: displayName() }] : undefined;
+  });
   const { ref: setPreviewRef, size: previewSize } =
     useElementSize<HTMLDivElement>();
   const { ref: setNameRef, size: nameSize } = useElementSize<HTMLDivElement>();
@@ -54,7 +62,7 @@ export function SelectedFontPreview(props: {
       new Vector2(right, top + contentHeight),
     );
     const exclusionBounds = bounds.clone();
-    if (!preview.error && preview()) {
+    if (images()) {
       // The name sits above the images with an 8px gap and can be wider.
       exclusionBounds.expandByPoint(
         new Vector2(right - nameSize().width, top - 8 - nameSize().height),
@@ -122,7 +130,7 @@ export function SelectedFontPreview(props: {
               }}
             >
               <Show
-                when={!preview.error && preview()}
+                when={images()}
                 fallback={
                   <div
                     ref={setPreviewRef}
@@ -142,13 +150,13 @@ export function SelectedFontPreview(props: {
                   >
                     {displayName()}
                   </div>
-                  <For each={preview()}>
+                  <For each={images()}>
                     {(line) => (
                       <div class='flex h-12 max-w-full items-center justify-end'>
                         <img
                           srcset={`${line.url} 2x`}
                           alt={line.text}
-                          class='h-auto max-w-full invert dark:invert-0'
+                          class='h-auto max-h-full max-w-full object-contain invert dark:invert-0'
                           draggable={false}
                         />
                       </div>

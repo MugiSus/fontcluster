@@ -75,6 +75,7 @@ export interface ComputedData {
 }
 
 export interface FontItem {
+  attribute_scores?: number[];
   meta: FontMetadata;
   computed?: ComputedData | null;
 }

@@ -13,6 +13,7 @@ pub mod clusterer;
 pub mod discoverer;
 pub mod events;
 pub mod example;
+pub mod fontclip_attributes;
 pub mod google_fonts_downloader;
 pub mod models;
 mod optimal_leaf_ordering;
