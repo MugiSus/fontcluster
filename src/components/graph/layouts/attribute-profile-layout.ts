@@ -1,3 +1,5 @@
+import { max } from 'd3-array';
+import { scaleLinear } from 'd3-scale';
 import { Line3, MathUtils, Vector3 } from 'three';
 import {
   attributeProfiles,
@@ -15,14 +17,22 @@ export const profileVertexX = (index: number) => index * SEGMENT_WIDTH;
 const axisVertex = (axis: number) => (axis + 1) * STEPS_PER_AXIS;
 export const profileX = (axis: number) => profileVertexX(axisVertex(axis));
 const PROFILE_WIDTH = profileX(PROFILE_ATTRIBUTES.length);
-export const profileY = (value: number) => (1 - value) * PLOT_HEIGHT;
 
 export function createAttributeProfileLayout(fonts: FontItemRecord) {
+  const rows = attributeProfiles(fonts);
+  const limit = Math.max(1, max(rows, (row) => max(row.values, Math.abs)) ?? 0);
+  const profileY = scaleLinear()
+    .domain([-limit, limit])
+    .nice(8)
+    .range([PLOT_HEIGHT, 0]);
+  const ticks = profileY
+    .ticks(8)
+    .map((value) => ({ value, y: profileY(value) }));
   const positionByKey = new Map<string, GraphCoordinate>();
   // Equal x spacing lets the renderer and distance queries share the exact
   // polyline without allocating line objects for every font and segment.
   const profiles = new Map<string, Float32Array>();
-  attributeProfiles(fonts).forEach(({ item, values }) => {
+  rows.forEach(({ item, values }) => {
     const last = values.length - 1;
     positionByKey.set(item.meta.safe_name, {
       x: PROFILE_WIDTH,
@@ -45,6 +55,7 @@ export function createAttributeProfileLayout(fonts: FontItemRecord) {
     mode: 'attribute-profile' as const,
     width: PROFILE_WIDTH,
     height: PLOT_HEIGHT,
+    ticks,
     profiles,
     positionByKey,
   };

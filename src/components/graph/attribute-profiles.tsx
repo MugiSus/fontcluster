@@ -7,7 +7,6 @@ import { getGraphPointByKey } from './font-point-index';
 import {
   profileVertexX,
   profileX,
-  profileY,
   type AttributeProfileLayout,
 } from './layouts/attribute-profile-layout';
 
@@ -37,26 +36,27 @@ export function AttributeProfiles(props: {
       aria-label={t.graph.bottomToolbar.attributeProfile()}
       font-size={12 * props.zoom}
     >
-      <For each={[0, 0.25, 0.5, 0.75, 1]}>
+      <For each={props.layout.ticks}>
         {(tick) => (
           <g>
             <line
               x1={profileX(0)}
               x2={profileX(PROFILE_ATTRIBUTES.length - 1)}
-              y1={profileY(tick)}
-              y2={profileY(tick)}
+              y1={tick.y}
+              y2={tick.y}
               stroke='currentColor'
-              opacity='.18'
+              opacity={tick.value === 0 ? 0.65 : 0.18}
               vector-effect='non-scaling-stroke'
             />
             <text
               x={profileX(0) + 6 * props.zoom}
-              y={profileY(tick)}
+              y={tick.y}
               dominant-baseline='middle'
               text-anchor='start'
               fill='currentColor'
             >
-              {tick}
+              {tick.value >= 0 ? '+' : ''}
+              {tick.value}
             </text>
           </g>
         )}

@@ -1,3 +1,4 @@
+import { mean, deviation } from 'd3-array';
 import { EMPHASIS_ATTRIBUTES } from '@/constants/session';
 import { type FontItemRecord } from '@/types/font';
 
@@ -11,20 +12,23 @@ export function attributeProfiles(fonts: FontItemRecord) {
       ? [{ item, scores }]
       : [];
   });
-  const bounds = PROFILE_ATTRIBUTES.map((_, index) => {
-    let min = Infinity;
-    let max = -Infinity;
-    for (const { scores } of rows) {
-      min = Math.min(min, scores[index]!);
-      max = Math.max(max, scores[index]!);
-    }
-    return { min, max };
+  // The reference population is the complete set of valid session profiles.
+  // D3's deviation uses n-1, so convert it to the population deviation.
+  const populationFactor = rows.length
+    ? Math.sqrt((rows.length - 1) / rows.length)
+    : 0;
+  const axes = PROFILE_ATTRIBUTES.map((_, index) => {
+    const score = (row: (typeof rows)[number]) => row.scores[index]!;
+    return {
+      average: mean(rows, score) ?? 0,
+      sigma: (deviation(rows, score) ?? 0) * populationFactor,
+    };
   });
   return rows.map(({ item, scores }) => ({
     item,
-    values: scores.map((value, i) => {
-      const { min, max } = bounds[i]!;
-      return max > min ? (value - min) / (max - min) : 0.5;
+    values: scores.map((score, i) => {
+      const { average, sigma } = axes[i]!;
+      return sigma > 0 ? (score - average) / sigma : 0;
     }),
   }));
 }
