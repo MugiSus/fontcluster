@@ -539,7 +539,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     const profileAxes = createProfileAxes({
       layout: profileLayout,
       selectedKey: selectedProfileFontKey,
-      selectedPointY: () => selectedProfilePoint()?.y ?? null,
+      selectedPoint: selectedProfilePoint,
       isDark,
       colorSpace: graphOutputColorSpace,
       resolution: props.size,

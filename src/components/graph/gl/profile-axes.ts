@@ -1,9 +1,10 @@
 import { greatest, least } from 'd3-array';
+import { animate, type AnimationPlaybackControls } from 'motion';
 import { createEffect, onCleanup, type Accessor } from 'solid-js';
 import {
   Color,
   Group,
-  InstancedBufferAttribute,
+  type InterleavedBufferAttribute,
   ShaderMaterial,
   SRGBColorSpace,
   type OrthographicCamera,
@@ -15,6 +16,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import type { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { PROFILE_ATTRIBUTES } from '@/lib/attribute-profiles';
 import {
+  PROFILE_AXIS_STEP,
   profileX,
   type AttributeProfileLayout,
 } from '@/components/graph/layouts/attribute-profile-layout';
@@ -31,11 +33,12 @@ import { GEIST_FONT_URL } from './text-font';
 
 const EDGE_INSET_PX = 16;
 const LABEL_GAP_PX = 6;
+const HIGHLIGHT_TRANSITION_S = 0.05;
 
 export function createProfileAxes(props: {
   layout: Accessor<AttributeProfileLayout | null>;
   selectedKey: Accessor<string | null>;
-  selectedPointY: Accessor<number | null>;
+  selectedPoint: Accessor<{ x: number; y: number } | null>;
   isDark: Accessor<boolean>;
   colorSpace: GraphOutputColorSpace;
   resolution: Accessor<{ width: number; height: number }>;
@@ -44,8 +47,6 @@ export function createProfileAxes(props: {
   const outputColorSpace =
     // eslint-disable-next-line solid/reactivity -- intentionally non-reactive renderer configuration
     props.colorSpace === 'display-p3' ? DisplayP3ColorSpace : SRGBColorSpace;
-  const encodeBatchColor = (srgbHex: number) =>
-    new Color(srgbHex).getHex(outputColorSpace);
   const group = new Group();
   let positionLabels:
     | ((camera: OrthographicCamera, zoom: number) => void)
@@ -57,20 +58,22 @@ export function createProfileAxes(props: {
     const last = profileX(PROFILE_ATTRIBUTES.length - 1);
     const grid = new Group();
     const lineMaterial = createFatLineMaterial({
-      color: 0x999999,
+      color: 0xffffff,
       linewidth: 1,
       opacity: 1,
-      hasVertexColors: false,
+      hasVertexColors: true,
       hasRoundCaps: false,
-      hasInstanceOpacity: true,
+      hasInstanceOpacity: false,
     });
-    function lines(positions: number[], opacities: number[]) {
+    function lines(positions: number[]) {
       const geometry = new LineSegmentsGeometry();
       geometry.setPositions(positions);
-      geometry.setAttribute(
-        'instanceOpacity',
-        new InstancedBufferAttribute(new Float32Array(opacities), 1),
-      );
+      geometry.setColors(new Float32Array(positions.length));
+      const colorBuffer = (
+        geometry.getAttribute(
+          'instanceColorStart',
+        ) as InterleavedBufferAttribute
+      ).data;
       const segments = new LineSegments2(
         geometry,
         lineMaterial as unknown as LineMaterial,
@@ -78,21 +81,39 @@ export function createProfileAxes(props: {
       segments.renderOrder = -0.6;
       grid.add(segments);
       onCleanup(() => geometry.dispose());
-      return segments;
+      return { segments, colorBuffer };
     }
     const positions: number[] = [];
-    const opacities: number[] = [];
+    for (const { y } of layout.ticks) {
+      positions.push(first, -y, 0, last, -y, 0);
+    }
+    const axisSegmentOffset = layout.ticks.length;
     for (let axis = 0; axis < PROFILE_ATTRIBUTES.length; axis++) {
       const x = profileX(axis);
       positions.push(x, 0, 0, x, -layout.height, 0);
-      opacities.push(0.25);
     }
-    for (const { value, y } of layout.ticks) {
-      positions.push(first, -y, 0, last, -y, 0);
-      opacities.push(value === 0 ? 0.65 : 0.18);
+    const { colorBuffer: gridColorBuffer } = lines(positions);
+    const { segments: scaleLine, colorBuffer: scaleColorBuffer } = lines([
+      0,
+      0,
+      0,
+      0,
+      -layout.height,
+      0,
+    ]);
+    function writeSegmentColor(
+      array: Float32Array,
+      segmentIndex: number,
+      color: Color,
+    ) {
+      const offset = segmentIndex * 6;
+      array[offset] = color.r;
+      array[offset + 1] = color.g;
+      array[offset + 2] = color.b;
+      array[offset + 3] = color.r;
+      array[offset + 4] = color.g;
+      array[offset + 5] = color.b;
     }
-    lines(positions, opacities);
-    const scaleLine = lines([0, 0, 0, 0, -layout.height, 0], [0.5]);
 
     const labels = new BatchedText();
     // Decode Troika's sRGB per-member RGB bytes into Three's linear working
@@ -151,21 +172,39 @@ export function createProfileAxes(props: {
       const { width, height } = props.resolution();
       lineMaterial.uniforms['resolution']!.value.set(width, height);
     });
+    const memberColors = new Map(
+      members.map((member) => [member, new Color()]),
+    );
+    let colorAnimation: AnimationPlaybackControls | undefined;
+    let isPreviousDark: boolean | undefined;
     createEffect(() => {
       const isDark = props.isDark();
-      // Hex equivalents of --muted-foreground, --border, and --foreground in index.css.
-      const mutedForegroundSrgb = isDark ? 0xa1a1aa : 0x65758b;
-      const mutedForeground = encodeBatchColor(mutedForegroundSrgb);
-      const dimmed = encodeBatchColor(getScatterGridColor({ isDark }));
-      const foreground = encodeBatchColor(isDark ? 0xf4f4f5 : 0x0f172a);
-      labels.color = mutedForeground;
-      lineMaterial.uniforms['diffuse']!.value.setHex(mutedForegroundSrgb);
+      // Hex equivalents of --muted, --border, --muted-foreground, and --foreground in index.css.
+      const muted = new Color(isDark ? 0x18181b : 0xe1e7ef);
+      const border = new Color(getScatterGridColor({ isDark }));
+      const mutedForeground = new Color(isDark ? 0xa1a1aa : 0x65758b);
+      const foreground = new Color(isDark ? 0xf4f4f5 : 0x0f172a);
+      labels.color = mutedForeground.getHex(outputColorSpace);
+
+      const gridColors = gridColorBuffer.array as Float32Array;
+      const scaleColors = scaleColorBuffer.array as Float32Array;
+      writeSegmentColor(scaleColors, 0, border);
+      scaleColorBuffer.needsUpdate = true;
+      for (let i = 0; i < layout.ticks.length; i++) {
+        writeSegmentColor(
+          gridColors,
+          i,
+          layout.ticks[i]!.value === 0 ? border : muted,
+        );
+      }
+
+      const targets = new Map<Text, Color>();
       const key = props.selectedKey();
       const heights = key ? layout.profiles.get(key) : undefined;
       if (heights === undefined) {
         for (const { upper, lower } of attributes) {
-          upper.color = mutedForeground;
-          lower.color = mutedForeground;
+          targets.set(upper, mutedForeground);
+          targets.set(lower, mutedForeground);
         }
       } else {
         const hasUpperAboveThreshold = attributes.some(
@@ -182,30 +221,92 @@ export function createProfileAxes(props: {
           : greatest(attributes, ({ axis }) => heights[axis]!);
         for (const attribute of attributes) {
           const height = heights[attribute.axis]!;
-          attribute.upper.color =
+          targets.set(
+            attribute.upper,
             height <= layout.positiveThresholdY || attribute === fallbackUpper
               ? foreground
-              : dimmed;
-          attribute.lower.color =
+              : border,
+          );
+          targets.set(
+            attribute.lower,
             height >= layout.negativeThresholdY || attribute === fallbackLower
               ? foreground
-              : dimmed;
+              : border,
+          );
         }
       }
-      const selectedY = heights === undefined ? null : props.selectedPointY();
+      const selectedPoint =
+        heights === undefined ? null : props.selectedPoint();
+      const selectedAxis =
+        selectedPoint === null
+          ? -1
+          : Math.round(selectedPoint.x / PROFILE_AXIS_STEP);
       const nearestTick =
-        selectedY === null
+        selectedPoint === null
           ? undefined
-          : least(ticks, (tick) => Math.abs(tick.y - selectedY));
+          : least(ticks, (tick) => Math.abs(tick.y - selectedPoint.y));
       for (const tick of ticks) {
-        tick.text.color =
+        targets.set(
+          tick.text,
           nearestTick === undefined
             ? mutedForeground
             : tick === nearestTick
               ? foreground
-              : dimmed;
+              : border,
+        );
+      }
+
+      for (let axis = 0; axis < PROFILE_ATTRIBUTES.length; axis++) {
+        writeSegmentColor(
+          gridColors,
+          axisSegmentOffset + axis,
+          axis === selectedAxis ? mutedForeground : border,
+        );
+      }
+      gridColorBuffer.needsUpdate = true;
+
+      colorAnimation?.stop();
+      colorAnimation = undefined;
+      const shouldAnimate =
+        isPreviousDark !== undefined && isPreviousDark === isDark;
+      isPreviousDark = isDark;
+
+      if (!shouldAnimate) {
+        for (const [member, target] of targets) {
+          const current = memberColors.get(member)!;
+          current.copy(target);
+          member.color = current.getHex(outputColorSpace);
+        }
+        props.requestRender();
+        return;
+      }
+
+      const transitions: {
+        member: Text;
+        current: Color;
+        from: Color;
+        to: Color;
+      }[] = [];
+      for (const [member, to] of targets) {
+        const current = memberColors.get(member)!;
+        if (!current.equals(to)) {
+          transitions.push({ member, current, from: current.clone(), to });
+        }
       }
       props.requestRender();
+      if (!transitions.length) return;
+
+      colorAnimation = animate(0, 1, {
+        duration: HIGHLIGHT_TRANSITION_S,
+        ease: 'easeOut',
+        onUpdate: (progress) => {
+          for (const { member, current, from, to } of transitions) {
+            current.lerpColors(from, to, progress);
+            member.color = current.getHex(outputColorSpace);
+          }
+          props.requestRender();
+        },
+      });
     });
     positionLabels = (camera, zoom) => {
       let tickWidth = 0;
@@ -254,6 +355,7 @@ export function createProfileAxes(props: {
     };
     props.requestRender();
     onCleanup(() => {
+      colorAnimation?.stop();
       positionLabels = undefined;
       labels.removeEventListener('synccomplete', props.requestRender);
       group.remove(grid, labels);
