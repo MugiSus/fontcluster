@@ -32,6 +32,7 @@ interface UseGraphSelectionProps {
     y: number,
     radius: number,
   ) => DendrogramImageAnchor | null;
+  clearOnEmptyClick: () => boolean;
   copySelectedFont: CopySelectedFont;
 }
 
@@ -98,15 +99,19 @@ export function useGraphSelection(props: UseGraphSelectionProps) {
 
     if (!nearest) return null;
 
-    const item = appState.fonts.displayData[nearest.key];
+    const item = appState.fonts.displayData[nearest.item.meta.safe_name];
     if (!item) return null;
 
-    return { key: nearest.key, nodeIndex: null };
+    return { key: nearest.item.meta.safe_name, nodeIndex: null };
   };
 
   const trackDraggingSelection = (event: MouseEvent) => {
     const target = getTargetFromMouseEvent(event);
-    if (target) setDraggingFont('graph', target.key, target.nodeIndex);
+    if (target) {
+      setDraggingFont('graph', target.key, target.nodeIndex);
+    } else if (props.clearOnEmptyClick()) {
+      clearDraggingFont('graph');
+    }
   };
 
   const selectFromMouseEvent = (event: MouseEvent) => {
@@ -115,7 +120,10 @@ export function useGraphSelection(props: UseGraphSelectionProps) {
       if (target) setDraggingFont('graph', target.key, target.nodeIndex);
     }
     const committedKey = commitDraggingFont('graph');
-    if (!committedKey) return;
+    if (!committedKey) {
+      if (props.clearOnEmptyClick()) setSelectedFontKey(null);
+      return;
+    }
 
     if (event.shiftKey || event.ctrlKey || event.metaKey) {
       props.copySelectedFont({
@@ -138,7 +146,7 @@ export function useGraphSelection(props: UseGraphSelectionProps) {
       // it commits. Camera motion may continue without resetting that scroll.
       if (appState.ui.draggingFontSource === 'list') return;
       const nearest = props.findNearestSelectablePoint(center.x, center.y);
-      if (nearest) setSelectedFontKey(nearest.key);
+      if (nearest) setSelectedFontKey(nearest.item.meta.safe_name);
     },
   };
 }

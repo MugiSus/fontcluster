@@ -30,9 +30,9 @@ interface GraphGlLayerProps {
   selectedKey: Accessor<string | null>;
   selectedDendrogramAnchor: Accessor<DendrogramImageAnchor | null>;
   selectedFamily: Accessor<string | null>;
-  profileStartPoints: Accessor<GraphPointData[]>;
-  profileStartImages: Accessor<GraphPointData[]>;
   visibleDetailKeys: Accessor<Set<string>>;
+  sampleAxisX: Accessor<number | null>;
+  showPoints: Accessor<boolean>;
   showImages: Accessor<boolean>;
   showFontNames: Accessor<boolean>;
   glow: Accessor<boolean>;
@@ -65,14 +65,14 @@ export function GraphGlLayer(props: GraphGlLayerProps) {
     zoomBounds: () => props.zoomBounds(),
     showCrosshair: () => props.showCrosshair(),
     points: () => props.points(),
+    sampleAxisX: () => props.sampleAxisX(),
     getPointByKey: (key) => props.getPointByKey(key),
     filteredKeys: () => props.filteredKeys(),
     selectedKey: () => props.selectedKey(),
     selectedDendrogramAnchor: () => props.selectedDendrogramAnchor(),
     selectedFamily: () => props.selectedFamily(),
-    profileStartPoints: () => props.profileStartPoints(),
-    profileStartImages: () => props.profileStartImages(),
     visibleDetailKeys: () => props.visibleDetailKeys(),
+    showPoints: () => props.showPoints(),
     showImages: () => props.showImages(),
     showFontNames: () => props.showFontNames(),
     glow: () => props.glow(),

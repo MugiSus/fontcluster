@@ -1,10 +1,14 @@
+import { greatest, least } from 'd3-array';
 import { createEffect, onCleanup, type Accessor } from 'solid-js';
 import {
+  Color,
   Group,
   InstancedBufferAttribute,
-  MeshBasicMaterial,
+  ShaderMaterial,
+  SRGBColorSpace,
   type OrthographicCamera,
 } from 'three';
+import { DisplayP3ColorSpace } from 'three/addons/math/ColorSpaces.js';
 import { BatchedText, Text } from 'troika-three-text';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
@@ -14,7 +18,15 @@ import {
   profileX,
   type AttributeProfileLayout,
 } from '@/components/graph/layouts/attribute-profile-layout';
+import {
+  getScatterGridColor,
+  type GraphOutputColorSpace,
+} from './cluster-colors-gl';
 import { createFatLineMaterial } from './fat-line-material';
+import {
+  pointLabelFragmentShader,
+  pointLabelVertexShader,
+} from './shaders/point-label';
 import { GEIST_FONT_URL } from './text-font';
 
 const EDGE_INSET_PX = 16;
@@ -22,10 +34,18 @@ const LABEL_GAP_PX = 6;
 
 export function createProfileAxes(props: {
   layout: Accessor<AttributeProfileLayout | null>;
+  selectedKey: Accessor<string | null>;
+  selectedPointY: Accessor<number | null>;
   isDark: Accessor<boolean>;
+  colorSpace: GraphOutputColorSpace;
   resolution: Accessor<{ width: number; height: number }>;
   requestRender: () => void;
 }) {
+  const outputColorSpace =
+    // eslint-disable-next-line solid/reactivity -- intentionally non-reactive renderer configuration
+    props.colorSpace === 'display-p3' ? DisplayP3ColorSpace : SRGBColorSpace;
+  const encodeBatchColor = (srgbHex: number) =>
+    new Color(srgbHex).getHex(outputColorSpace);
   const group = new Group();
   let positionLabels:
     | ((camera: OrthographicCamera, zoom: number) => void)
@@ -75,7 +95,15 @@ export function createProfileAxes(props: {
     const scaleLine = lines([0, 0, 0, 0, -layout.height, 0], [0.5]);
 
     const labels = new BatchedText();
-    const material = new MeshBasicMaterial({
+    // Decode Troika's sRGB per-member RGB bytes into Three's linear working
+    // space before output encoding, matching point-label-layer.
+    const material = new ShaderMaterial({
+      uniforms: {
+        diffuse: { value: new Color(0xffffff) },
+        opacity: { value: 1 },
+      },
+      vertexShader: pointLabelVertexShader,
+      fragmentShader: pointLabelFragmentShader,
       transparent: true,
       depthTest: false,
       depthWrite: false,
@@ -83,25 +111,34 @@ export function createProfileAxes(props: {
     labels.material = material;
     labels.frustumCulled = false;
     labels.renderOrder = 0.5;
-    function label(text: string, angle = 0) {
+    function label(
+      text: string,
+      angle = 0,
+      anchorX: 'left' | 'right' = 'left',
+    ) {
       const member = new Text();
       member.text = text;
       member.font = GEIST_FONT_URL;
       member.fontSize = 12;
-      member.anchorX = 'left';
+      member.anchorX = anchorX;
       member.anchorY = 'middle';
       member.rotation.z = angle;
       labels.addText(member);
       return member;
     }
     const attributes = PROFILE_ATTRIBUTES.map((name, axis) => ({
+      axis,
       x: profileX(axis),
       upper: label(name + '+', Math.PI / 4),
       lower: label(name + '-', -Math.PI / 4),
     }));
     const ticks = layout.ticks.map(({ value, y }) => ({
       y,
-      text: label(value >= 0 ? '+' + value : String(value)),
+      text: label(
+        value === 0 ? '±0' : value > 0 ? '+' + value : String(value),
+        0,
+        'right',
+      ),
     }));
     const members = [
       ...attributes.flatMap(({ upper, lower }) => [upper, lower]),
@@ -115,14 +152,73 @@ export function createProfileAxes(props: {
       lineMaterial.uniforms['resolution']!.value.set(width, height);
     });
     createEffect(() => {
-      material.color.setHex(props.isDark() ? 0xa1a1aa : 0x52525b);
-      lineMaterial.uniforms['diffuse']!.value.copy(material.color);
+      const isDark = props.isDark();
+      // Hex equivalents of --muted-foreground, --border, and --foreground in index.css.
+      const mutedForegroundSrgb = isDark ? 0xa1a1aa : 0x65758b;
+      const mutedForeground = encodeBatchColor(mutedForegroundSrgb);
+      const dimmed = encodeBatchColor(getScatterGridColor({ isDark }));
+      const foreground = encodeBatchColor(isDark ? 0xf4f4f5 : 0x0f172a);
+      labels.color = mutedForeground;
+      lineMaterial.uniforms['diffuse']!.value.setHex(mutedForegroundSrgb);
+      const key = props.selectedKey();
+      const heights = key ? layout.profiles.get(key) : undefined;
+      if (heights === undefined) {
+        for (const { upper, lower } of attributes) {
+          upper.color = mutedForeground;
+          lower.color = mutedForeground;
+        }
+      } else {
+        const hasUpperAboveThreshold = attributes.some(
+          ({ axis }) => heights[axis]! <= layout.positiveThresholdY,
+        );
+        const hasLowerBelowThreshold = attributes.some(
+          ({ axis }) => heights[axis]! >= layout.negativeThresholdY,
+        );
+        const fallbackUpper = hasUpperAboveThreshold
+          ? undefined
+          : least(attributes, ({ axis }) => heights[axis]!);
+        const fallbackLower = hasLowerBelowThreshold
+          ? undefined
+          : greatest(attributes, ({ axis }) => heights[axis]!);
+        for (const attribute of attributes) {
+          const height = heights[attribute.axis]!;
+          attribute.upper.color =
+            height <= layout.positiveThresholdY || attribute === fallbackUpper
+              ? foreground
+              : dimmed;
+          attribute.lower.color =
+            height >= layout.negativeThresholdY || attribute === fallbackLower
+              ? foreground
+              : dimmed;
+        }
+      }
+      const selectedY = heights === undefined ? null : props.selectedPointY();
+      const nearestTick =
+        selectedY === null
+          ? undefined
+          : least(ticks, (tick) => Math.abs(tick.y - selectedY));
+      for (const tick of ticks) {
+        tick.text.color =
+          nearestTick === undefined
+            ? mutedForeground
+            : tick === nearestTick
+              ? foreground
+              : dimmed;
+      }
       props.requestRender();
     });
     positionLabels = (camera, zoom) => {
+      let tickWidth = 0;
+      for (const { text } of ticks) {
+        const bounds = text.textRenderInfo?.blockBounds;
+        if (bounds) tickWidth = Math.max(tickWidth, bounds[2] - bounds[0]);
+      }
       const scaleX = Math.min(
         last,
-        Math.max(first, camera.left + EDGE_INSET_PX * zoom),
+        Math.max(
+          first,
+          camera.left + (EDGE_INSET_PX + tickWidth + LABEL_GAP_PX) * zoom,
+        ),
       );
       scaleLine.visible = scaleX > first;
       scaleLine.position.x = scaleX;
@@ -152,7 +248,7 @@ export function createProfileAxes(props: {
         lower.scale.setScalar(zoom);
       }
       for (const tick of ticks) {
-        tick.text.position.set(scaleX + LABEL_GAP_PX * zoom, -tick.y, 0);
+        tick.text.position.set(scaleX - LABEL_GAP_PX * zoom, -tick.y, 0);
         tick.text.scale.setScalar(zoom);
       }
     };

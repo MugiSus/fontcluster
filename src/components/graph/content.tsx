@@ -87,6 +87,7 @@ export function GraphContent(props: GraphContentProps) {
     <div class='relative isolate size-full overflow-clip bg-background'>
       <GraphViewer
         toolMode={toolMode()}
+        showPoints={appState.ui.graphMode !== 'attribute-profile'}
         showImages={showImages()}
         showSamples={showSamples()}
         showFontNames={showFontNames()}

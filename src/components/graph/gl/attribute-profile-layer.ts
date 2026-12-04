@@ -8,6 +8,7 @@ import {
   type OrthographicCamera,
   ShaderMaterial,
 } from 'three';
+import { PROFILE_ATTRIBUTES } from '@/lib/attribute-profiles';
 import {
   PROFILE_AXIS_STEP,
   type AttributeProfileLayout,
@@ -73,7 +74,7 @@ export function createAttributeProfileLayer(props: {
     const keys = props.filteredKeys();
     const rows = Array.from(layout.profiles).filter(([key]) => keys.has(key));
     if (rows.length) {
-      const spanCount = layout.width / PROFILE_AXIS_STEP;
+      const spanCount = PROFILE_ATTRIBUTES.length - 1;
       const colors = new Float32Array(rows.length * 3);
       rows.forEach(([key], row) => {
         getClusterColor({
@@ -127,7 +128,7 @@ export function createAttributeProfileLayer(props: {
   createEffect(() => {
     const layout = props.layout();
     if (!layout) return;
-    const count = layout.width / PROFILE_AXIS_STEP;
+    const count = PROFILE_ATTRIBUTES.length - 1;
     const geometry = createCurveStrip();
     const spans = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
     const color = new InstancedBufferAttribute(

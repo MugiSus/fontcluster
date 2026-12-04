@@ -11,6 +11,7 @@ import type { GraphPointData, GraphViewBox } from './types';
 
 export function SelectedFontPreview(props: {
   selectedKey: Accessor<string | null>;
+  showSelectionRing: boolean;
   sampleImageUrl?: ((key: string) => string | undefined) | undefined;
   renderFontPreview?: RenderFontPreview | undefined;
   viewBox: Accessor<GraphViewBox>;
@@ -71,7 +72,9 @@ export function SelectedFontPreview(props: {
     const line = getPreviewConnector(
       bounds,
       center,
-      SELECTED_RING_RADIUS_PX + RING_LINE_WIDTH_PX / 2,
+      props.showSelectionRing
+        ? SELECTED_RING_RADIUS_PX + RING_LINE_WIDTH_PX / 2
+        : 0,
       exclusionBounds,
     );
     if (!line) return null;

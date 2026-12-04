@@ -1,3 +1,4 @@
+import { group } from 'd3-array';
 import { FILTERED_OPACITY } from '@/components/graph/constants';
 import { activeDendrogramNodeIndexes } from '@/components/graph/dendrogram-topology';
 import { createFontListLayer } from './font-list-layer';
@@ -60,6 +61,7 @@ import { createPointLayer, makeActivePredicate } from './point-layer';
 import { createRingLayer, type RingSpec } from './ring-layer';
 import { createViewportOverlay } from './viewport-overlay';
 import { createProfileAxes } from './profile-axes';
+import { profilePointKey } from '@/components/graph/layouts/attribute-profile-layout';
 import { createAttributeProfileLayer } from './attribute-profile-layer';
 import { createScatterGridLayer } from './scatter-grid-layer';
 
@@ -68,8 +70,6 @@ ColorManagement.define({
   [LinearDisplayP3ColorSpace]: LinearDisplayP3ColorSpaceImpl,
 });
 ColorManagement.enabled = true;
-
-const NO_CORE_KEYS = new Set<string>();
 
 export interface UseGraphGlRendererProps {
   getCanvas: () => HTMLCanvasElement | undefined;
@@ -86,9 +86,9 @@ export interface UseGraphGlRendererProps {
   selectedKey: Accessor<string | null>;
   selectedDendrogramAnchor: Accessor<DendrogramImageAnchor | null>;
   selectedFamily: Accessor<string | null>;
-  profileStartPoints: Accessor<GraphPointData[]>;
-  profileStartImages: Accessor<GraphPointData[]>;
   visibleDetailKeys: Accessor<Set<string>>;
+  sampleAxisX: Accessor<number | null>;
+  showPoints: Accessor<boolean>;
   showImages: Accessor<boolean>;
   showFontNames: Accessor<boolean>;
   glow: Accessor<boolean>;
@@ -183,13 +183,14 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       const { core, halo } = pointLayer;
       const isDarkMode = isDark();
       const showLabels = hasVisiblePointLabels();
+      const showPointCores = props.showPoints();
 
       // Glow off: draw the sharp content (core dots + rings + images + tree)
       // straight to the screen. The halo object is only used by the bloom path.
       if (!props.glow()) {
         halo.visible = false;
         dendrogramAliasHaloLayer.halo.visible = false;
-        core.visible = true;
+        core.visible = showPointCores;
         graphBackplate.visible = true;
         dendrogramLayer.visible = true;
         pointLabelLayer.visible = showLabels;
@@ -238,7 +239,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       // 4) Sharp pass: core dots + labels + rings + images over the composite
       //    (the dendrogram edges are already drawn). autoClear off so the
       //    glow/background isn't wiped.
-      core.visible = true;
+      core.visible = showPointCores;
       dendrogramAliasHaloLayer.halo.visible = false;
       graphBackplate.visible = false;
       dendrogramLayer.visible = false;
@@ -271,22 +272,48 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       props.size();
       return window.devicePixelRatio;
     });
-    const dendrogramActivePredicate = createMemo(() =>
+    const activePredicate = createMemo(() =>
       makeActivePredicate(props.filteredKeys()),
     );
-    const pointPresentations = createMemo(() =>
-      deriveGraphPointPresentations({
-        points: props.points(),
+    // Geometry and filter flags cover every point. Only these candidates can
+    // contribute an image, label or selection ring in the current frame.
+    const profileLayout = createMemo(() => {
+      const layout = props.layout();
+      return layout?.mode === 'attribute-profile' ? layout : null;
+    });
+    const pointsByFamily = createMemo(() =>
+      profileLayout()
+        ? null
+        : group(props.points(), (point) => point.item.meta.family_name),
+    );
+    const pointPresentations = createMemo(() => {
+      const family = profileLayout() ? null : props.selectedFamily();
+      const keys = new Set(props.visibleDetailKeys());
+      if (family !== null) {
+        for (const point of pointsByFamily()?.get(family) ?? [])
+          keys.add(point.key);
+      }
+      const selected = props.selectedKey();
+      const alias = props.selectedDendrogramAnchor()?.safeName ?? null;
+      if (selected !== null) keys.add(selected);
+      if (alias !== null) keys.add(alias);
+      const points: GraphPointData[] = [];
+      for (const key of keys) {
+        const point = props.getPointByKey(key);
+        if (point) points.push(point);
+      }
+      return deriveGraphPointPresentations({
+        points,
+        sampleAxisX: props.sampleAxisX(),
         activeKeys: props.filteredKeys(),
         visibleDetailKeys: props.visibleDetailKeys(),
-        selectedKey: props.selectedKey(),
-        selectedAliasSourceKey:
-          props.selectedDendrogramAnchor()?.safeName ?? null,
-        selectedFamilyName: props.selectedFamily(),
+        selectedKey: selected,
+        selectedAliasSourceKey: alias,
+        selectedFamilyName: family,
         showSamples: props.showImages(),
         showLabels: props.showFontNames(),
-      }),
-    );
+      });
+    });
     const pointPresentationByKey = createMemo(() => {
       const presentations = new Map<string, GraphPointPresentation>();
       for (const presentation of pointPresentations()) {
@@ -294,26 +321,12 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       }
       return presentations;
     });
-    // Both ends of each profile share its font key and color. Draw them in the
-    // same point pass; the image spacing on either edge is independent.
-    const plottedPoints = createMemo(() => {
-      const starts = props.profileStartPoints();
-      return starts.length ? [...props.points(), ...starts] : props.points();
-    });
-    const pointCoreVisibleKeys = createMemo(() => {
-      if (props.profileStartPoints().length) {
-        return new Set(props.points().map((point) => point.key));
-      }
+    const pointCoreHiddenKeys = createMemo(() => {
       const keys = new Set<string>();
       for (const presentation of pointPresentations()) {
-        if (presentation.showCore) keys.add(presentation.point.key);
+        if (!presentation.showCore) keys.add(presentation.point.key);
       }
       return keys;
-    });
-    const pointActivePredicate = createMemo(() => {
-      const presentations = pointPresentationByKey();
-      return (point: GraphPointData) =>
-        presentations.get(point.key)?.isActive ?? false;
     });
     const hasVisiblePointLabels = createMemo(() =>
       pointPresentations().some((presentation) => presentation.showLabel),
@@ -322,6 +335,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     // one ring (selected wins), dimmed with the same active/dimmed rule as the
     // points and images when it is filtered out / weight-inactive.
     const ringSpecs = createMemo<RingSpec[]>(() => {
+      if (profileLayout()) return [];
       const selectedDendrogramAnchor = props.selectedDendrogramAnchor();
 
       const specs: RingSpec[] = [];
@@ -348,7 +362,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
             colorSpace: graphOutputColorSpace,
           }),
           kind: 'selected',
-          opacity: dendrogramActivePredicate()(selectedDendrogramAnchor)
+          opacity: activePredicate()(selectedDendrogramAnchor)
             ? 1
             : FILTERED_OPACITY,
         });
@@ -376,20 +390,6 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
         });
       }
 
-      for (const point of props.profileStartImages()) {
-        specs.push({
-          key: `profile-start:${point.key}`,
-          safeName: point.key,
-          x: point.x,
-          y: -point.y,
-          color: getClusterColor({
-            angle: point.colorAngle,
-            colorSpace: graphOutputColorSpace,
-          }),
-          opacity: 1,
-        });
-      }
-
       // Merge-node aliases use the same image thinning as
       // ordinary points upstream. Node keys live in their own namespace: the
       // same font may represent several nodes (and its own leaf) at once, and
@@ -405,7 +405,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
             angle: anchor.colorAngle,
             colorSpace: graphOutputColorSpace,
           }),
-          opacity: dendrogramActivePredicate()(anchor) ? 1 : FILTERED_OPACITY,
+          opacity: activePredicate()(anchor) ? 1 : FILTERED_OPACITY,
         });
       }
       return specs;
@@ -479,10 +479,10 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       requestRender: scheduleRender,
     });
     const pointLayer = createPointLayer({
-      points: plottedPoints,
+      points: props.points,
       colorSpace: graphOutputColorSpace,
-      activePredicate: pointActivePredicate,
-      coreVisibleKeys: pointCoreVisibleKeys,
+      activePredicate,
+      coreHiddenKeys: pointCoreHiddenKeys,
       pixelRatio,
       glowScale: compositor.glowScale,
       requestRender: scheduleRender,
@@ -490,8 +490,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     const dendrogramAliasHaloLayer = createPointLayer({
       points: props.dendrogramNodeDots,
       colorSpace: graphOutputColorSpace,
-      activePredicate: dendrogramActivePredicate,
-      coreVisibleKeys: () => NO_CORE_KEYS,
+      activePredicate,
       pixelRatio,
       glowScale: compositor.glowScale,
       requestRender: scheduleRender,
@@ -528,13 +527,21 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       fontListLayer.render(renderer);
       renderViewportOverlay(renderer, camera, props.zoomFactor());
     };
-    const profileLayout = createMemo(() => {
-      const layout = props.layout();
-      return layout?.mode === 'attribute-profile' ? layout : null;
+    const selectedProfilePoint = createMemo(() => {
+      const key = props.selectedKey();
+      if (!key) return null;
+      const point = props.getPointByKey(key);
+      if (!point) return null;
+      return props.filteredKeys().has(point.item.meta.safe_name) ? point : null;
     });
+    const selectedProfileFontKey = () =>
+      selectedProfilePoint()?.item.meta.safe_name ?? null;
     const profileAxes = createProfileAxes({
       layout: profileLayout,
+      selectedKey: selectedProfileFontKey,
+      selectedPointY: () => selectedProfilePoint()?.y ?? null,
       isDark,
+      colorSpace: graphOutputColorSpace,
       resolution: props.size,
       requestRender: scheduleRender,
     });
@@ -544,10 +551,11 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       profileAxes.group,
       createAttributeProfileLayer({
         camera,
-        selectedKey: props.selectedKey,
+        selectedKey: selectedProfileFontKey,
         layout: profileLayout,
         filteredKeys: props.filteredKeys,
-        getPointByKey: props.getPointByKey,
+        getPointByKey: (fontKey) =>
+          props.getPointByKey(profilePointKey(fontKey, 0)),
         colorSpace: graphOutputColorSpace,
         unitsPerPixel: props.zoomFactor,
         requestRender: scheduleRender,
@@ -576,6 +584,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     // those accessors untracked, so subscribe here.
     createEffect(() => {
       props.glow();
+      props.showPoints();
       hasVisiblePointLabels();
       scheduleRender();
     });

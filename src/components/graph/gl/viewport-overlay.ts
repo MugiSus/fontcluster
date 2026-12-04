@@ -1,6 +1,7 @@
 import { createEffect, onCleanup, type Accessor } from 'solid-js';
 import {
   Color,
+  Group,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
@@ -11,6 +12,49 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { GraphVisibleBounds } from '@/components/graph/types';
+
+const CROSSHAIR_CENTER_SIZE_PX = 24;
+const CROSSHAIR_FRAME_SIZE_PX = 64;
+const CROSSHAIR_CORNER_LENGTH_PX = 12;
+const CROSSHAIR_STROKE_PX = 1;
+
+function createCrosshairGroup(
+  plane: PlaneGeometry,
+  material: MeshBasicMaterial,
+): Group {
+  const group = new Group();
+  const addBar = (x: number, y: number, width: number, height: number) => {
+    const bar = new Mesh(plane, material);
+    bar.position.set(x, y, 0);
+    bar.scale.set(width, height, 1);
+    group.add(bar);
+  };
+
+  addBar(0, 0, CROSSHAIR_CENTER_SIZE_PX, CROSSHAIR_STROKE_PX);
+  addBar(0, 0, CROSSHAIR_STROKE_PX, CROSSHAIR_CENTER_SIZE_PX);
+
+  const halfFrame = CROSSHAIR_FRAME_SIZE_PX / 2;
+  const edgeOffset = halfFrame - CROSSHAIR_STROKE_PX / 2;
+  const legCenter = halfFrame - CROSSHAIR_CORNER_LENGTH_PX / 2;
+  for (const sx of [-1, 1] as const) {
+    for (const sy of [-1, 1] as const) {
+      addBar(
+        sx * legCenter,
+        sy * edgeOffset,
+        CROSSHAIR_CORNER_LENGTH_PX,
+        CROSSHAIR_STROKE_PX,
+      );
+      addBar(
+        sx * edgeOffset,
+        sy * legCenter,
+        CROSSHAIR_STROKE_PX,
+        CROSSHAIR_CORNER_LENGTH_PX,
+      );
+    }
+  }
+
+  return group;
+}
 
 export function createViewportOverlay(props: {
   zoomBounds: Accessor<GraphVisibleBounds | null>;
@@ -25,8 +69,7 @@ export function createViewportOverlay(props: {
     depthTest: false,
     depthWrite: false,
   });
-  const horizontal = new Mesh(plane, crossMaterial);
-  const vertical = new Mesh(plane, crossMaterial);
+  const crosshair = createCrosshairGroup(plane, crossMaterial);
   const frameMaterial = new ShaderMaterial({
     transparent: true,
     depthTest: false,
@@ -56,12 +99,12 @@ export function createViewportOverlay(props: {
     `,
   });
   const frame = new Mesh(plane, frameMaterial);
-  scene.add(frame, horizontal, vertical);
+  scene.add(frame, crosshair);
   createEffect(() => {
     const isDark = props.isDark();
     crossMaterial.color.setHex(isDark ? 0xa1a1aa : 0x52525b);
     frameMaterial.uniforms['ink']!.value.setHex(isDark ? 0xfafafa : 0x18181b);
-    horizontal.visible = vertical.visible = props.showCrosshair();
+    crosshair.visible = props.showCrosshair();
     const bounds = props.zoomBounds();
     frame.visible = !!bounds;
     if (bounds) {
@@ -85,16 +128,14 @@ export function createViewportOverlay(props: {
     camera: OrthographicCamera,
     zoom: number,
   ) => {
-    if (!horizontal.visible && !frame.visible) return;
-    if (horizontal.visible) {
-      horizontal.position.set(
+    if (!crosshair.visible && !frame.visible) return;
+    if (crosshair.visible) {
+      crosshair.position.set(
         (camera.left + camera.right) / 2,
         (camera.top + camera.bottom) / 2,
         0,
       );
-      vertical.position.copy(horizontal.position);
-      horizontal.scale.set(32 * zoom, zoom, 1);
-      vertical.scale.set(zoom, 32 * zoom, 1);
+      crosshair.scale.set(zoom, zoom, 1);
     }
     // Preserve the completed graph and list when drawing the interaction overlay.
     const shouldAutoClear = renderer.autoClear;
