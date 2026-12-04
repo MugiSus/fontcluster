@@ -2,7 +2,14 @@ import { mean, deviation } from 'd3-array';
 import { EMPHASIS_ATTRIBUTES } from '@/constants/session';
 import { type FontItemRecord } from '@/types/font';
 
-export const PROFILE_ATTRIBUTES = [...EMPHASIS_ATTRIBUTES].sort();
+const FONTCLIP_EXCLUDED_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'capitals',
+  'monospace',
+]);
+
+export const PROFILE_ATTRIBUTES = EMPHASIS_ATTRIBUTES.filter(
+  (attribute) => !FONTCLIP_EXCLUDED_ATTRIBUTES.has(attribute),
+).sort();
 
 export function attributeProfiles(fonts: FontItemRecord) {
   const rows = Object.values(fonts).flatMap((item) => {

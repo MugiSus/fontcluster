@@ -1,13 +1,15 @@
-//! Cosine scores for the original FontCLIP paper's 37 attribute prompts.
-//! Rows are ordered alphabetically, matching the O'Donovan CSV header.
-//! The FP32 asset contains normalized encode_text("This is a {attribute} font.")
+//! Cosine scores for FontCLIP's 35 trained attribute prompts.
+//! Rows are ordered alphabetically, matching the O'Donovan CSV header with
+//! FontCLIP's untrained `capitals` and `monospace` attributes excluded.
+//! The FP32 asset contains normalized encode_text("{attribute} font")
 //! vectors from yukistavailable/FontCLIP (3d4c6af), official ViT-B/32 checkpoint,
 //! with its text LoRA enabled (r=256, alpha=1024, Q/K/V/output).
 use std::sync::LazyLock;
 
 const DIM: usize = 512;
+const ATTRIBUTE_COUNT: usize = 35;
 pub const MODEL_ID: &str = "fontclip-vit-b32-v1";
-const PROMPTS: &[u8; 37 * DIM * 4] =
+const PROMPTS: &[u8; ATTRIBUTE_COUNT * DIM * 4] =
     include_bytes!("../../resources/fontclip-prompt-embeddings.f32");
 
 static TEXT: LazyLock<Vec<f32>> = LazyLock::new(|| {
