@@ -25,6 +25,7 @@ export interface GraphPointPresentation {
 
 interface GraphPointPresentationOptions {
   points: readonly GraphPointData[];
+  sampleAxisX: number | null;
   activeKeys: ReadonlySet<string>;
   visibleDetailKeys: ReadonlySet<string>;
   selectedKey: string | null;
@@ -40,8 +41,9 @@ export function deriveGraphPointPresentations(
 ): GraphPointPresentation[] {
   return options.points.map((point) => {
     const showSample =
-      (options.showSamples && options.visibleDetailKeys.has(point.key)) ||
-      options.selectedKey === point.key;
+      options.showSamples &&
+      (options.sampleAxisX === null || point.x === options.sampleAxisX) &&
+      options.visibleDetailKeys.has(point.key);
     let emphasis: GraphPointEmphasis =
       options.selectedFamilyName === point.item.meta.family_name
         ? 'family'
@@ -57,7 +59,7 @@ export function deriveGraphPointPresentations(
       showSample,
       showLabel: options.showLabels && options.visibleDetailKeys.has(point.key),
       showCore: !showSample,
-      isActive: options.activeKeys.has(point.key),
+      isActive: options.activeKeys.has(point.item.meta.safe_name),
       emphasis,
     };
   });

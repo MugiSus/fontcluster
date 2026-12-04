@@ -111,7 +111,7 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
       const blockBounds = member.textRenderInfo?.blockBounds;
       const hasImageBox = presentations.get(label.key)?.showSample ?? false;
 
-      if (label.orientation === 'radial') {
+      if (label.orientation === 'radial' || label.orientation === 'angled') {
         const gap =
           (MARGIN_PX +
             (hasImageBox ? SAMPLE_IMAGE_EXTRA_GAP_PX : 0) +
@@ -189,26 +189,23 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
       }).getHex(outputColorSpace);
     }
     if (shouldSync) batched.sync();
-    props.requestRender();
-  });
 
-  // Zoom, image clearance and layout-mode changes are matrix-only updates.
-  createEffect(() => updateMemberTransforms());
+    // These effects belong to this reconciled label set. A layout change can
+    // invalidate both membership and presentation in the same Solid update.
+    createEffect(updateMemberTransforms);
 
-  // Primitive visibility and active/dimmed state become fill opacity updates
-  // that the batch reads in place, so panning never resyncs text geometry.
-  createEffect(() => {
-    const presentations = props.presentations();
-    for (const label of props.labels()) {
-      const member = members.get(label.key)!;
-      const presentation = presentations.get(label.key);
-      member.fillOpacity = !presentation?.showLabel
-        ? 0
-        : presentation.isActive
-          ? 1
-          : FILTERED_OPACITY;
-    }
-    props.requestRender();
+    createEffect(() => {
+      const presentations = props.presentations();
+      for (const [key, member] of members) {
+        const presentation = presentations.get(key);
+        member.fillOpacity = !presentation?.showLabel
+          ? 0
+          : presentation.isActive
+            ? 1
+            : FILTERED_OPACITY;
+      }
+      props.requestRender();
+    });
   });
 
   onCleanup(() => {
