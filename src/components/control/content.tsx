@@ -20,7 +20,15 @@ import {
   TextFieldInput,
   TextFieldLabel,
 } from '@/components/ui/text-field';
-import { CircleAlertIcon, CircleArrowDownIcon, TypeIcon } from 'lucide-solid';
+import {
+  BinaryIcon,
+  ChartNoAxesColumnIcon,
+  CircleAlertIcon,
+  CircleArrowDownIcon,
+  NetworkIcon,
+  ScanTextIcon,
+  TypeIcon,
+} from 'lucide-solid';
 import { Button } from '@/components/ui/button';
 import { WeightSelector } from '@/components/weight-selector';
 import { type FontWeight } from '@/types/font';
@@ -450,6 +458,7 @@ export function ControlContent(props: {
         >
           <ControlPropertySection
             title={t.controlPanel.sections.render()}
+            icon={ScanTextIcon}
             isEnabled={isRenderingEnabled()}
             onEnabledChange={setIsRenderingEnabled}
             willRun={willRender()}
@@ -524,6 +533,7 @@ export function ControlContent(props: {
 
           <ControlPropertySection
             title={t.controlPanel.sections.vectorize()}
+            icon={BinaryIcon}
             isEnabled={isVectorizingEnabled()}
             isExpanded={
               isVectorizingEnabled() ||
@@ -632,6 +642,7 @@ export function ControlContent(props: {
 
           <ControlPropertySection
             title={t.controlPanel.sections.analyze()}
+            icon={ChartNoAxesColumnIcon}
             isEnabled={isAnalysisEnabled()}
             onEnabledChange={handleAnalysisEnabledChange}
             willRun={willAnalyze()}
@@ -645,6 +656,7 @@ export function ControlContent(props: {
 
           <ControlPropertySection
             title={t.controlPanel.sections.cluster()}
+            icon={NetworkIcon}
             isEnabled={isClusteringEnabled()}
             onEnabledChange={handleClusteringEnabledChange}
             willRun={willCluster()}

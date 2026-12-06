@@ -1,4 +1,5 @@
 import { Show, type JSX } from 'solid-js';
+import type { LucideIcon } from 'lucide-solid';
 
 import {
   Switch,
@@ -9,6 +10,7 @@ import {
 
 type ControlPropertySectionProps = {
   title: string;
+  icon: LucideIcon;
   isEnabled: boolean;
   isExpanded?: boolean;
   onEnabledChange: (enabled: boolean) => void;
@@ -22,7 +24,7 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
   return (
     <li
       data-active={props.willRun ? '' : undefined}
-      class='relative shrink-0 before:pointer-events-none before:absolute before:top-6 before:-bottom-6 before:left-1.5 before:w-px before:-translate-x-1/2 before:bg-muted last:grow last:pb-3 last:before:bottom-0 data-active:before:bg-foreground'
+      class='group/stage relative shrink-0 before:pointer-events-none before:absolute before:top-6 before:-bottom-6 before:left-1.5 before:w-px before:-translate-x-1/2 before:bg-muted last:grow last:pb-3 last:before:bottom-0 data-active:before:bg-foreground'
     >
       <span
         aria-hidden='true'
@@ -37,7 +39,8 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
         onChange={props.onEnabledChange}
         class='relative flex h-12 items-center'
       >
-        <SwitchLabel class="absolute inset-y-0 right-0 -left-1 flex items-center pl-7 text-sm font-semibold capitalize before:mr-1 before:content-[counter(list-item)'.']">
+        <SwitchLabel class='absolute inset-y-0 right-0 -left-1 flex items-center gap-1.5 pl-7 text-sm font-normal text-muted-foreground capitalize group-data-active/stage:text-foreground'>
+          <props.icon class='size-3.5 shrink-0' aria-hidden='true' />
           {props.title}
         </SwitchLabel>
         <SwitchControl class='relative ml-auto'>
