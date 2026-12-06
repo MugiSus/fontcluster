@@ -88,17 +88,21 @@ export function useAppEvents() {
 
     listenWithCleanup<{
       modelId: string;
+      modelName?: string;
       totalBytes: number;
     }>('model_download_started', (event) => {
       const toastId = `model-download-${event.payload.modelId}`;
       toast.loading(
-        t.jobs.toasts.modelDownloadStarted({ model: event.payload.modelId }),
+        t.jobs.toasts.modelDownloadStarted({
+          model: event.payload.modelName ?? event.payload.modelId,
+        }),
         { id: toastId, duration: Infinity },
       );
     });
 
     listenWithCleanup<{
       modelId: string;
+      modelName?: string;
       downloadedBytes: number;
       totalBytes: number;
     }>('model_download_progress', (event) => {
@@ -111,7 +115,9 @@ export function useAppEvents() {
           )
         : 0;
       toast.loading(
-        t.jobs.toasts.modelDownloadStarted({ model: event.payload.modelId }),
+        t.jobs.toasts.modelDownloadStarted({
+          model: event.payload.modelName ?? event.payload.modelId,
+        }),
         {
           id: `model-download-${event.payload.modelId}`,
           description: t.jobs.toasts.modelDownloadProgress({
@@ -124,13 +130,14 @@ export function useAppEvents() {
 
     listenWithCleanup<{
       modelId: string;
+      modelName?: string;
       totalBytes: number;
     }>('model_download_completed', (event) => {
       const toastId = `model-download-${event.payload.modelId}`;
       toast.dismiss(toastId);
       toast.success(
         t.jobs.toasts.modelDownloadCompleted({
-          model: event.payload.modelId,
+          model: event.payload.modelName ?? event.payload.modelId,
         }),
         { duration: 5000 },
       );

@@ -127,8 +127,8 @@ function SortableAttributeRow(props: SortableAttributeRowProps) {
           checked={props.isEnabled}
           onChange={(checked) => props.onToggle(props.id, checked)}
         >
-          <SwitchControl class='h-4 w-7'>
-            <SwitchThumb class='size-3 data-checked:translate-x-3' />
+          <SwitchControl size='sm'>
+            <SwitchThumb size='sm' />
           </SwitchControl>
         </Switch>
       </div>

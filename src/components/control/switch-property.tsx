@@ -33,8 +33,8 @@ export function SwitchProperty(props: SwitchPropertyProps) {
       <SwitchLabel class='absolute inset-0 flex items-center text-xs font-medium text-muted-foreground capitalize'>
         {local.label}
       </SwitchLabel>
-      <SwitchControl class='ml-auto h-4 w-7'>
-        <SwitchThumb class='size-3 data-checked:translate-x-3' />
+      <SwitchControl size='sm' class='ml-auto'>
+        <SwitchThumb size='sm' />
       </SwitchControl>
     </Switch>
   );

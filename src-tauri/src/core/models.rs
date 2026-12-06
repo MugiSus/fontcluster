@@ -435,11 +435,16 @@ pub fn ensure_model(model_id: &str, events: &impl EventSink) -> Result<ModelBund
         )));
     }
     let assets = release_assets(&release)?;
-    fetch_release_manifest(&client, &release, model_id)?;
+    let manifest = fetch_release_manifest(&client, &release, model_id)?;
+    let model_name = manifest.name;
     let total_bytes = assets.iter().map(|asset| asset.size).sum::<u64>();
     events.emit_value(
         "model_download_started",
-        json!({ "modelId": model_id, "totalBytes": total_bytes }),
+        json!({
+            "modelId": model_id,
+            "modelName": &model_name,
+            "totalBytes": total_bytes,
+        }),
     )?;
 
     let install_result = (|| -> Result<ModelBundle> {
@@ -453,6 +458,7 @@ pub fn ensure_model(model_id: &str, events: &impl EventSink) -> Result<ModelBund
                 asset,
                 &staging.path().join(&asset.name),
                 model_id,
+                &model_name,
                 total_bytes,
                 &mut completed_bytes,
                 events,
@@ -488,7 +494,11 @@ pub fn ensure_model(model_id: &str, events: &impl EventSink) -> Result<ModelBund
         Ok(bundle) => {
             events.emit_value(
                 "model_download_completed",
-                json!({ "modelId": model_id, "totalBytes": total_bytes }),
+                json!({
+                    "modelId": model_id,
+                    "modelName": &model_name,
+                    "totalBytes": total_bytes,
+                }),
             )?;
             Ok(bundle)
         }
@@ -689,6 +699,7 @@ fn download_asset(
     asset: &GithubReleaseAsset,
     destination: &Path,
     model_id: &str,
+    model_name: &str,
     total_bytes: u64,
     completed_bytes: &mut u64,
     events: &impl EventSink,
@@ -735,6 +746,7 @@ fn download_asset(
                 "model_download_progress",
                 json!({
                     "modelId": model_id,
+                    "modelName": model_name,
                     "downloadedBytes": *completed_bytes,
                     "totalBytes": total_bytes,
                 }),
