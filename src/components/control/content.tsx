@@ -751,15 +751,13 @@ export function ControlContent(props: {
         </ol>
       </Show>
 
-      <div class='relative border-t p-4'>
-        <GenerateButton
-          onOpenChange={props.onPopupOpenChange}
-          canRun={canRun}
-          hasEnabledStages={hasEnabledStages()}
-          primaryMode={primaryMode()}
-          onSelect={(mode) => void handleRun(mode)}
-        />
-      </div>
+      <GenerateButton
+        onOpenChange={props.onPopupOpenChange}
+        canRun={canRun}
+        hasEnabledStages={hasEnabledStages()}
+        primaryMode={primaryMode()}
+        onSelect={(mode) => void handleRun(mode)}
+      />
     </form>
   );
 }
