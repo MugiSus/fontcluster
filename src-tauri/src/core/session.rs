@@ -853,7 +853,7 @@ fn parse_session_config(content: &str) -> Result<SessionConfig> {
                 .get("analysis")
                 .and_then(|analysis| analysis.get("model_id"))
                 .cloned()
-                .unwrap_or_else(|| serde_json::json!("fontclip-vit-b32-v1"));
+                .unwrap_or_else(|| serde_json::json!(crate::config::DEFAULT_MODEL_ID));
             algorithm.insert(
                 "vectorizing".into(),
                 serde_json::json!({ "model_id": model_id }),

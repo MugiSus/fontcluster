@@ -17,8 +17,6 @@ export interface ModelCatalogEntry {
   downloadSize: number;
   /** Backend-derived local installation state. */
   availability: ModelAvailability;
-  /** Whether the model bundle ships a CLIP text encoder for custom prompts. */
-  hasTextEncoder: boolean;
 }
 
 /**

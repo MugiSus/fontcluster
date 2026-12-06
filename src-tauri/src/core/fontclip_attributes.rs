@@ -10,13 +10,6 @@ use std::sync::LazyLock;
 
 const DIM: usize = 512;
 const ATTRIBUTE_COUNT: usize = 35;
-pub const MODEL_ID: &str = "fontclip-vit-b32-v1";
-
-/// True when `model_id` belongs to the FontCLIP ViT-B/32 family whose embedding
-/// space matches the bundled 35 prompt vectors.
-pub fn supports_model(model_id: &str) -> bool {
-    model_id == MODEL_ID || model_id.starts_with("fontclip-vit-b32-")
-}
 
 pub const ATTRIBUTES: [&str; ATTRIBUTE_COUNT] = [
     "angular",

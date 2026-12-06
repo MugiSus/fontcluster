@@ -26,7 +26,7 @@ pub async fn analyze_attributes(
     model: Option<&ModelBundle>,
 ) -> Result<()> {
     let session_dir = state.get_session_dir()?;
-    let (model_id, attributes) = {
+    let attributes = {
         let guard = state
             .current_session
             .lock()
@@ -34,10 +34,7 @@ pub async fn analyze_attributes(
         let session = guard
             .as_ref()
             .ok_or_else(|| AppError::Processing("No active session".into()))?;
-        (
-            session.algorithm.vectorizing.model_id.clone(),
-            session.algorithm.analysis.attributes.clone(),
-        )
+        session.algorithm.analysis.attributes.clone()
     };
 
     let samples_dir = session_dir.join("samples");
@@ -61,7 +58,6 @@ pub async fn analyze_attributes(
         sample_ids.len() as i32,
     );
 
-    let is_fontclip = fontclip_attributes::supports_model(&model_id);
     let enabled_custom_prompts: Vec<String> = attributes
         .iter()
         .filter(|attr| attr.enabled && !fontclip_attributes::is_builtin(&attr.id))
@@ -100,11 +96,8 @@ pub async fn analyze_attributes(
                 })?;
                 if bytes.len() % std::mem::size_of::<f32>() == 0 {
                     let embedding: Vec<f32> = bytemuck::cast_slice(&bytes).to_vec();
-                    let default = if is_fontclip {
-                        fontclip_attributes::attribute_scores_for(&embedding, &attributes)
-                    } else {
-                        Some(Default::default())
-                    };
+                    let default =
+                        fontclip_attributes::attribute_scores_for(&embedding, &attributes);
                     let custom = fontclip_attributes::custom_attribute_scores_for(
                         &embedding,
                         &attributes,
@@ -112,7 +105,8 @@ pub async fn analyze_attributes(
                     );
                     computed.analysis = match (default, custom) {
                         (Some(default), Some(custom))
-                            if !default.is_empty() || !custom.is_empty() =>
+                            if default.values().any(Option::is_some)
+                                || custom.values().any(Option::is_some) =>
                         {
                             Some(AnalysisData {
                                 attributes: Some(AttributeScores { default, custom }),

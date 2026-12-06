@@ -28,12 +28,7 @@ pub struct TextEncoder {
 impl TextEncoder {
     /// Loads `text_model.onnx` and `tokenizer.json` from a validated [`ModelBundle`].
     pub fn new(model: &ModelBundle) -> Result<Self> {
-        let Some((text_model_path, tokenizer_path)) = model.text_encoder_paths() else {
-            return Err(AppError::Processing(format!(
-                "Model '{}' does not include a text encoder (text_model.onnx + tokenizer.json) required for custom attributes",
-                model.manifest.id
-            )));
-        };
+        let (text_model_path, tokenizer_path) = model.text_encoder_paths();
 
         let mut tokenizer = Tokenizer::from_file(&tokenizer_path).map_err(|error| {
             AppError::Processing(format!(
@@ -56,10 +51,13 @@ impl TextEncoder {
             ..Default::default()
         }));
 
+        let intra_threads = std::thread::available_parallelism()
+            .map(|count| count.get().min(4))
+            .unwrap_or(2);
         let session = (|| -> std::result::Result<Session, ort::Error> {
             Session::builder()?
                 .with_optimization_level(GraphOptimizationLevel::Level3)?
-                .with_intra_threads(4)?
+                .with_intra_threads(intra_threads)?
                 .commit_from_file(&text_model_path)
         })()
         .map_err(|error| {

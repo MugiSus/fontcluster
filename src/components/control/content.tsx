@@ -201,9 +201,12 @@ export function ControlContent() {
     isDownloading,
   } = useModelCatalog();
   const fontSetLabel = (fontSet: FontSet) => t.controlPanel.fontSets[fontSet]();
-  const readSavedModelId = () =>
-    appState.session.algorithm.vectorizing?.model_id ||
-    DEFAULT_VECTORIZING_CONFIG.model_id;
+  const readSavedModelId = () => {
+    const id = appState.session.algorithm.vectorizing?.model_id;
+    return id && FONTCLIP_PRECISION_MODELS.includes(id)
+      ? id
+      : DEFAULT_VECTORIZING_CONFIG.model_id;
+  };
   const readSavedAttributes = (): AttributeAxisConfig[] => {
     const saved = appState.session.algorithm.analysis?.attributes;
     return saved && saved.length > 0
@@ -363,13 +366,6 @@ export function ControlContent() {
         ]),
       ),
   );
-  const modelOptionIds = createMemo(() => {
-    const ids = new Set<string>(FONTCLIP_PRECISION_MODELS);
-    ids.add(draftModelId());
-    const saved = appState.session.algorithm.vectorizing?.model_id;
-    if (saved) ids.add(saved);
-    return Array.from(ids);
-  });
   const modelLabel = (id: string) => modelById().get(id)?.name ?? id;
   const modelIdFor = (mode: ProcessingRunMode) =>
     isVectorizingEnabled()
@@ -607,7 +603,7 @@ export function ControlContent() {
               <Select
                 name='vectorizing-model-id'
                 disabled={!isVectorizingEnabled()}
-                options={modelOptionIds()}
+                options={FONTCLIP_PRECISION_MODELS}
                 optionTextValue={modelLabel}
                 disallowEmptySelection
                 value={draftModelId()}
