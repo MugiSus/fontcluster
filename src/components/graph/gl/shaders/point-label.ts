@@ -1,6 +1,7 @@
-// Base shaders for Troika's batched point labels. Troika derives its SDF and
-// batching program from these, while the fragment shader decodes its untagged
-// per-member RGB bytes into Three's selected linear working space.
+// Base shaders for Troika's batched text. Troika's BatchedText already decodes
+// its per-member sRGB color into linear space in `troikaFloatToColor` when
+// Three's ColorManagement is enabled, so the fragment shader passes `diffuse`
+// straight through to tone mapping and output color-space encoding.
 
 export const pointLabelVertexShader = /* glsl */ `
 void main() {
@@ -13,11 +14,7 @@ uniform vec3 diffuse;
 uniform float opacity;
 
 void main() {
-  vec3 encodedColor = min(diffuse * (256.0 / 255.0), vec3(1.0));
-  gl_FragColor = vec4(
-    sRGBTransferEOTF(vec4(encodedColor, 1.0)).rgb,
-    opacity
-  );
+  gl_FragColor = vec4(diffuse, opacity);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

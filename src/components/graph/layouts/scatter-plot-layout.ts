@@ -10,10 +10,17 @@ import {
 } from '@/components/graph/types';
 import { type GraphLayoutBase } from './types';
 
+export interface ScatterAxisLabels {
+  readonly x: string;
+  readonly y?: string;
+}
+
 export interface ScatterPlotLayout extends GraphLayoutBase<'scatter-plot'> {
   readonly gridLines: ScatterGridLine[];
   /** Projected (0σ, 0σ), which need not be the bounds' midpoint. */
   readonly origin: GraphCoordinate;
+  /** Present when clustering directly on 1 or 2 analyzed attributes (no PCA). */
+  readonly axisLabels?: ScatterAxisLabels;
 }
 
 /** Soft scale at which the standardised scatter axes become logarithmic. */
@@ -62,9 +69,10 @@ function sigmaGridLines(
   }));
 }
 
-/** Symlog projection of the first two PCs, relaxed to separate crowded points. */
+/** Symlog projection of the first two PCs (or 1–2 direct attributes), relaxed to separate crowded points. */
 export function createScatterPlotLayout(
   displayData: FontItemRecord,
+  axisLabels?: ScatterAxisLabels,
 ): ScatterPlotLayout {
   const located = Object.values(displayData).flatMap((item) => {
     const coordinate = item.computed?.clustering?.two;
@@ -126,6 +134,7 @@ export function createScatterPlotLayout(
     nodes.map(({ key, x, y }) => [key, { x, y }]),
   );
 
+  const isSingleAxis = Boolean(axisLabels && !axisLabels.y);
   return {
     mode: 'scatter-plot',
     width: GRAPH_SIZE,
@@ -136,10 +145,18 @@ export function createScatterPlotLayout(
     },
     positionByKey,
     // Gridlines remain a reference for the original PCA projection; relaxed
-    // point positions no longer encode exact sigma values.
-    gridLines: [
-      ...sigmaGridLines('x', projectionX),
-      ...sigmaGridLines('y', projectionY),
-    ],
+    // point positions no longer encode exact sigma values. Single-attribute
+    // mode keeps the vertical X σ-gridlines (including σ=0) and adds a single
+    // horizontal center spine.
+    gridLines: isSingleAxis
+      ? [
+          ...sigmaGridLines('x', projectionX),
+          { axis: 'y', sigma: 0, position: GRAPH_SIZE / 2 },
+        ]
+      : [
+          ...sigmaGridLines('x', projectionX),
+          ...sigmaGridLines('y', projectionY),
+        ],
+    ...(axisLabels ? { axisLabels } : {}),
   };
 }

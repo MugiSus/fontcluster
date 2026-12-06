@@ -60,7 +60,7 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
         aria-hidden={!isExpanded()}
         inert={!isExpanded()}
       >
-        <div class='-mx-1 min-h-0 overflow-hidden px-1'>
+        <div class='relative -mx-1 min-h-0 overflow-hidden px-1'>
           <ul class='flex flex-col gap-0.5 pb-2 empty:hidden'>
             {props.children}
           </ul>

@@ -56,8 +56,22 @@ const layoutState = createRoot(() => {
           ? createHorizontalTreeLayout(currentTopology)
           : null;
       }
-      case 'scatter-plot':
-        return createScatterPlotLayout(appState.fonts.displayData);
+      case 'scatter-plot': {
+        const clustering = appState.session.algorithm.clustering;
+        const enabledAttributes =
+          clustering.source === 'analyzed_attributes'
+            ? (appState.session.algorithm.analysis?.attributes ?? [])
+                .filter((item) => item.enabled)
+                .map((item) => item.id)
+            : [];
+        const axisLabels =
+          enabledAttributes.length === 1
+            ? { x: enabledAttributes[0]! }
+            : enabledAttributes.length === 2
+              ? { x: enabledAttributes[0]!, y: enabledAttributes[1]! }
+              : undefined;
+        return createScatterPlotLayout(appState.fonts.displayData, axisLabels);
+      }
     }
   });
   return layout;

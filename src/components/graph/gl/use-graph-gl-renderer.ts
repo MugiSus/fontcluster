@@ -180,6 +180,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
 
     const renderFrame = () => {
       profileAxes.positionLabels(camera, props.zoomFactor());
+      scatterGridLayer.positionLabels(camera, props.zoomFactor());
       pointLayer.core.visible = props.showPoints();
       pointLabelLayer.visible = hasVisiblePointLabels();
 
@@ -400,6 +401,15 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
         const layout = props.layout();
         return layout?.mode === 'scatter-plot' ? layout.gridLines : [];
       },
+      axisLabels: () => {
+        const layout = props.layout();
+        return layout?.mode === 'scatter-plot' ? layout.axisLabels : undefined;
+      },
+      origin: () => {
+        const layout = props.layout();
+        return layout?.mode === 'scatter-plot' ? layout.origin : null;
+      },
+      colorSpace: graphOutputColorSpace,
       isDark,
       resolution: props.size,
       requestRender: scheduleRender,
@@ -423,6 +433,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       labels: props.pointLabels,
       presentations: pointPresentationByKey,
       colorSpace: graphOutputColorSpace,
+      isDark,
       zoom: props.zoomFactor,
       requestRender: scheduleRender,
     });
@@ -507,7 +518,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     const pointHalos = new Group();
     pointHalos.add(pointLayer.halo, dendrogramAliasHaloLayer.halo);
     const graphBackplate = new Group();
-    graphBackplate.add(scatterGridLayer, dendrogramLayer);
+    graphBackplate.add(scatterGridLayer.group, dendrogramLayer);
     const foreground = new Group();
     foreground.add(
       profileAxes.group,

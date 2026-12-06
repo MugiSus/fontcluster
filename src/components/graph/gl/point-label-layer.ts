@@ -16,7 +16,7 @@ import {
 import { type GraphPointPresentation } from '@/components/graph/graph-point-presentation';
 import { type GraphPointLabel } from '@/components/graph/types';
 import {
-  getClusterColor,
+  getClusterLabelColor,
   type GraphOutputColorSpace,
 } from './cluster-colors-gl';
 import {
@@ -38,6 +38,8 @@ export interface PointLabelLayerProps {
   presentations: Accessor<ReadonlyMap<string, GraphPointPresentation>>;
   /** Encoded RGB space of the renderer's drawing buffer. */
   colorSpace: GraphOutputColorSpace;
+  /** Whether the active theme is dark (selects label OKLCH lightness). */
+  isDark: Accessor<boolean>;
   /** World-units-per-CSS-pixel factor so labels keep their px size on zoom. */
   zoom: Accessor<number>;
   /** Schedules a repaint of the (on-demand) render loop. */
@@ -157,6 +159,7 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
   // require an async worker relayout (`sync`); alignment remains fixed.
   createEffect(() => {
     const labels = props.labels();
+    const isDark = props.isDark();
     let shouldSync = false;
 
     const labelKeys = new Set(labels.map((label) => label.key));
@@ -184,9 +187,10 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
         member.text = label.text;
         shouldSync = true;
       }
-      member.color = getClusterColor({
+      member.color = getClusterLabelColor({
         angle: label.colorAngle,
         colorSpace,
+        isDark,
       }).getHex(outputColorSpace);
     }
     if (shouldSync) batched.sync();

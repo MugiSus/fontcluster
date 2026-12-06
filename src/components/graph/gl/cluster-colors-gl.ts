@@ -7,7 +7,11 @@
  */
 import { Color, SRGBColorSpace } from 'three';
 import { DisplayP3ColorSpace } from 'three/addons/math/ColorSpaces.js';
-import { getClusterRgb, type RgbColorSpace } from '@/lib/cluster-colors';
+import {
+  getClusterLabelRgb,
+  getClusterRgb,
+  type RgbColorSpace,
+} from '@/lib/cluster-colors';
 
 export type GraphOutputColorSpace = RgbColorSpace;
 
@@ -27,6 +31,26 @@ export function getClusterColor({
 }): Color {
   if (angle === undefined) return new Color(UNCLUSTERED);
   const color = getClusterRgb(angle, colorSpace);
+  return new Color().setRGB(
+    color.r,
+    color.g,
+    color.b,
+    color.mode === 'p3' ? DisplayP3ColorSpace : SRGBColorSpace,
+  );
+}
+
+/** Returns a deeper, vivid cluster tint for font-name labels in linear working space. */
+export function getClusterLabelColor({
+  angle,
+  colorSpace,
+  isDark,
+}: {
+  angle: number | undefined;
+  colorSpace: GraphOutputColorSpace;
+  isDark: boolean;
+}): Color {
+  if (angle === undefined) return new Color(UNCLUSTERED);
+  const color = getClusterLabelRgb(angle, colorSpace, isDark);
   return new Color().setRGB(
     color.r,
     color.g,

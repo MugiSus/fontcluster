@@ -3,6 +3,9 @@ import { type ClusteringData } from '@/types/font';
 
 const CLUSTER_LIGHTNESS = 0.7193;
 const CLUSTER_CHROMA = 0.157;
+const CLUSTER_LABEL_LIGHTNESS_DARK = 0.62;
+const CLUSTER_LABEL_LIGHTNESS_LIGHT = 0.55;
+const CLUSTER_LABEL_CHROMA = 0.21;
 const UNCLUSTERED_CSS = 'rgb(113 113 122)';
 const mapToSrgb = toGamut('rgb', 'oklch');
 const mapToDisplayP3 = toGamut('p3', 'oklch');
@@ -18,11 +21,15 @@ export function getClusterColorAngle(
     : undefined;
 }
 
-function oklch(angle: number): Oklch {
+function oklch(
+  angle: number,
+  lightness = CLUSTER_LIGHTNESS,
+  chroma = CLUSTER_CHROMA,
+): Oklch {
   return {
     mode: 'oklch',
-    l: CLUSTER_LIGHTNESS,
-    c: CLUSTER_CHROMA,
+    l: lightness,
+    c: chroma,
     h: (angle * 180) / Math.PI,
   };
 }
@@ -47,4 +54,18 @@ export function getClusterRgb(
   return colorSpace === 'display-p3'
     ? mapToDisplayP3(oklch(angle))
     : mapToSrgb(oklch(angle));
+}
+
+/** Deeper, higher-chroma OKLCH tint for font-name labels so samples stay primary. */
+export function getClusterLabelRgb(
+  angle: number,
+  colorSpace: RgbColorSpace,
+  isDark: boolean,
+): Rgb | P3 {
+  const color = oklch(
+    angle,
+    isDark ? CLUSTER_LABEL_LIGHTNESS_DARK : CLUSTER_LABEL_LIGHTNESS_LIGHT,
+    CLUSTER_LABEL_CHROMA,
+  );
+  return colorSpace === 'display-p3' ? mapToDisplayP3(color) : mapToSrgb(color);
 }
