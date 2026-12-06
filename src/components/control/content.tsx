@@ -502,7 +502,7 @@ export function ControlContent() {
       <Show when={sessionKey()} keyed>
         <ul
           role='list'
-          class='flex min-h-0 flex-1 flex-col justify-start overflow-y-scroll pt-2 pr-4 pl-3 contain-strict'
+          class='flex min-h-0 flex-1 flex-col justify-start overflow-x-hidden overflow-y-auto overscroll-contain pt-2 pr-4 pl-3'
         >
           <ControlPropertySection
             title={t.controlPanel.sections.render()}

@@ -1,5 +1,10 @@
 import * as DialogPrimitive from '@kobalte/core/dialog';
-import { ChevronLeftIcon, ChevronRightIcon, XIcon } from 'lucide-solid';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  WrenchIcon,
+  XIcon,
+} from 'lucide-solid';
 import { createEffect, createSignal, on } from 'solid-js';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n';
@@ -56,10 +61,17 @@ export function ControlDrawer() {
           onClick={rememberTrigger}
           variant='ghost'
           size='sm'
-          class='h-8 rounded-full px-3 text-xs text-muted-foreground capitalize hover:bg-accent/80 hover:text-foreground'
-          aria-label={t.panels.open({ title: t.panels.control() })}
+          class='h-8 gap-1.5 rounded-full px-3 text-xs text-muted-foreground capitalize hover:bg-accent/80 hover:text-foreground'
+          aria-label={
+            isOpen()
+              ? t.panels.close({ title: t.panels.control() })
+              : t.panels.open({ title: t.panels.control() })
+          }
         >
-          {t.panels.control()}
+          <WrenchIcon aria-hidden='true' class='size-3.5!' />
+          {isOpen()
+            ? t.panels.close({ title: t.panels.control() })
+            : t.panels.control()}
         </DialogPrimitive.Trigger>
       </div>
       <button
@@ -98,8 +110,9 @@ export function ControlDrawer() {
           <div class='flex h-10 shrink-0 items-center border-b pr-1.5 pl-4'>
             <DialogPrimitive.Title
               data-tauri-drag-region
-              class='flex h-full min-w-0 flex-1 items-center justify-end-safe pr-2 text-right text-xs font-medium capitalize'
+              class='flex h-full min-w-0 flex-1 items-center justify-end-safe gap-1.5 pr-2 text-right text-xs font-medium capitalize'
             >
+              <WrenchIcon aria-hidden='true' class='size-3.5' />
               {t.panels.control()}
             </DialogPrimitive.Title>
             <DialogPrimitive.CloseButton

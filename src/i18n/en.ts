@@ -30,8 +30,8 @@ export const en = {
   panels: {
     control: 'cockpit',
     list: 'list',
-    close: 'Close {{title}} panel',
-    open: 'Open {{title}} panel',
+    close: 'Close {{title}}',
+    open: 'Open {{title}}',
   },
   controlPanel: {
     text: 'Sample',

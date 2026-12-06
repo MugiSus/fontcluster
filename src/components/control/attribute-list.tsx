@@ -43,7 +43,7 @@ function isDefaultAttributeOrder(
 interface SortableAttributeRowProps {
   item: ListboxPrimitive.ListboxItemProps['item'];
   id: string;
-  label: string;
+  translation: string | undefined;
   isCustom: boolean;
   isEnabled: boolean;
   isDisabled: boolean;
@@ -76,7 +76,7 @@ function SortableAttributeRow(props: SortableAttributeRowProps) {
           type='button'
           disabled={props.isDisabled}
           aria-label={t.controlPanel.attributes.dragHandle({
-            name: props.label,
+            name: props.translation ?? props.id,
           })}
           class='flex size-5 shrink-0 cursor-grab items-center justify-center rounded-sm text-muted-foreground hover:text-foreground active:cursor-grabbing disabled:cursor-default disabled:opacity-40'
           {...(props.isDisabled ? {} : sortable.dragActivators)}
@@ -85,14 +85,23 @@ function SortableAttributeRow(props: SortableAttributeRowProps) {
         </button>
       </div>
       <ListboxPrimitive.ItemLabel
-        class='min-w-0 flex-1 cursor-default truncate select-none'
+        class='flex min-w-0 flex-1 cursor-default items-baseline gap-1.5 overflow-hidden select-none'
         classList={{
           'text-foreground': props.isEnabled,
           'text-muted-foreground': !props.isEnabled,
         }}
-        title={props.label}
+        title={
+          props.translation ? `${props.id} (${props.translation})` : props.id
+        }
       >
-        {props.label}
+        <span class='truncate text-xs'>{props.id}</span>
+        <Show when={props.translation}>
+          {(translation) => (
+            <span class='shrink-0 text-xxs text-muted-foreground'>
+              {translation()}
+            </span>
+          )}
+        </Show>
       </ListboxPrimitive.ItemLabel>
       <Show when={props.isCustom}>
         <div
@@ -104,7 +113,7 @@ function SortableAttributeRow(props: SortableAttributeRowProps) {
             type='button'
             disabled={props.isDisabled}
             aria-label={t.controlPanel.attributes.removeCustom({
-              name: props.label,
+              name: props.translation ?? props.id,
             })}
             class='flex size-4 shrink-0 items-center justify-center rounded-full bg-destructive text-destructive-foreground transition-opacity hover:opacity-85 disabled:pointer-events-none disabled:opacity-40'
             onClick={() => props.onRemove(props.id)}
@@ -143,7 +152,7 @@ interface AttributeListProps {
 }
 
 export function AttributeList(props: AttributeListProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [activeId, setActiveId] = createSignal<string | null>(null);
   const [customDraft, setCustomDraft] = createSignal('');
   const [selectedIds, setSelectedIds] = createSignal<Set<string>>(new Set());
@@ -182,10 +191,10 @@ export function AttributeList(props: AttributeListProps) {
     });
   });
 
-  const labelFor = (id: string) =>
-    BUILTIN_ATTRIBUTE_SET.has(id)
+  const translationFor = (id: string) =>
+    locale() !== 'en' && BUILTIN_ATTRIBUTE_SET.has(id)
       ? t.controlPanel.equalizer.attributes[id as EmphasisAttribute]()
-      : id;
+      : undefined;
 
   const handleToggle = (id: string, isEnabled: boolean) => {
     const selected = selectedIds();
@@ -294,10 +303,9 @@ export function AttributeList(props: AttributeListProps) {
               disabled={props.isDisabled || props.attributes.length === 0}
               checked={isAllEnabled()}
               onChange={handleToggleAll}
-              class='origin-right scale-75'
             >
-              <SwitchControl>
-                <SwitchThumb />
+              <SwitchControl size='sm'>
+                <SwitchThumb size='sm' />
               </SwitchControl>
             </Switch>
           </div>
@@ -305,7 +313,10 @@ export function AttributeList(props: AttributeListProps) {
             <ListboxPrimitive.Root<string>
               options={ids()}
               optionValue={(id) => id}
-              optionTextValue={(id) => labelFor(id)}
+              optionTextValue={(id) => {
+                const translation = translationFor(id);
+                return translation ? `${id} ${translation}` : id;
+              }}
               optionDisabled={() => props.isDisabled}
               selectionMode='multiple'
               selectionBehavior='replace'
@@ -324,7 +335,7 @@ export function AttributeList(props: AttributeListProps) {
                 <SortableAttributeRow
                   item={item}
                   id={item.rawValue}
-                  label={labelFor(item.rawValue)}
+                  translation={translationFor(item.rawValue)}
                   isCustom={!BUILTIN_ATTRIBUTE_SET.has(item.rawValue)}
                   isEnabled={enabledById().get(item.rawValue) ?? true}
                   isDisabled={props.isDisabled}
@@ -369,8 +380,15 @@ export function AttributeList(props: AttributeListProps) {
                 <span class='flex size-5 shrink-0 items-center justify-center text-foreground'>
                   <GripHorizontalIcon class='size-3.5' aria-hidden='true' />
                 </span>
-                <span class='min-w-0 flex-1 truncate text-foreground'>
-                  {labelFor(id())}
+                <span class='flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden text-foreground'>
+                  <span class='truncate text-xs'>{id()}</span>
+                  <Show when={translationFor(id())}>
+                    {(translation) => (
+                      <span class='shrink-0 text-xxs text-muted-foreground'>
+                        {translation()}
+                      </span>
+                    )}
+                  </Show>
                 </span>
               </div>
             )}
