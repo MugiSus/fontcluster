@@ -273,7 +273,7 @@ export function AttributeList(props: AttributeListProps) {
           variant='link'
           size='sm'
           disabled={props.isDisabled || isDefault()}
-          class='h-6 cursor-pointer gap-1 px-2.5 text-xs'
+          class='h-6 cursor-pointer gap-1 p-0 text-xs'
           onClick={handleReset}
         >
           <RotateCcwIcon class='size-2.5!' aria-hidden='true' />
