@@ -270,10 +270,10 @@ export function AttributeList(props: AttributeListProps) {
         </span>
         <Button
           type='button'
-          variant='ghost'
+          variant='link'
           size='sm'
           disabled={props.isDisabled || isDefault()}
-          class='h-6 gap-1 px-2.5 text-xs text-muted-foreground hover:text-foreground'
+          class='h-6 cursor-pointer gap-1 px-2.5 text-xs'
           onClick={handleReset}
         >
           <RotateCcwIcon class='size-2.5!' aria-hidden='true' />
