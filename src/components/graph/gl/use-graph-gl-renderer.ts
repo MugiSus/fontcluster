@@ -180,82 +180,30 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
 
     const renderFrame = () => {
       profileAxes.positionLabels(camera, props.zoomFactor());
-      const { core, halo } = pointLayer;
-      const isDarkMode = isDark();
-      const showLabels = hasVisiblePointLabels();
-      const showPointCores = props.showPoints();
+      pointLayer.core.visible = props.showPoints();
+      pointLabelLayer.visible = hasVisiblePointLabels();
 
-      // Multi-axis profiles draw their glow in the curve shader. Only point
-      // halos need the separate bloom pass.
-      if (!props.glow() || (profileLayout()?.attributes.length ?? 0) > 1) {
-        halo.visible = false;
-        dendrogramAliasHaloLayer.halo.visible = false;
-        core.visible = showPointCores;
-        graphBackplate.visible = true;
-        dendrogramLayer.visible = true;
-        pointLabelLayer.visible = showLabels;
-        ringLayer.visible = true;
-        imageLayer.visible = true;
+      if (props.glow()) {
+        renderer.setRenderTarget(compositor.target);
+        renderer.setClearColor(0x000000, 0);
+        if ((profileLayout()?.attributes.length ?? 0) > 1) {
+          profileCurves.renderGlow(renderer);
+        } else {
+          renderer.render(pointHalos, camera);
+        }
+        renderer.setClearColor(getBackgroundColor({ isDark: isDark() }), 1);
+        renderer.setRenderTarget(null);
+        renderer.render(graphBackplate, camera);
+        compositor.composite(renderer);
+        // eslint-disable-next-line @typescript-eslint/naming-convention -- mirrors Three's renderer property
+        const previousAutoClear = renderer.autoClear;
+        renderer.autoClear = false;
+        renderer.render(foreground, camera);
+        renderer.autoClear = previousAutoClear;
+      } else {
         renderer.setRenderTarget(null);
         renderer.render(scene, camera);
-        renderOverlays();
-        hasRenderedFrame = true;
-        canvas.style.visibility = '';
-        return;
       }
-
-      // The glow's overlapping halos band when 'over'-composited straight onto an
-      // 8-bit screen, so route the glow through the half-float bloom buffer where
-      // the accumulation stays smooth.
-
-      // 1) Glow pass: halos only, into the half-float bloom buffer (cleared to
-      //    transparent black so the premultiplied halos accumulate from zero).
-      halo.visible = true;
-      dendrogramAliasHaloLayer.halo.visible = true;
-      core.visible = false;
-      graphBackplate.visible = false;
-      dendrogramLayer.visible = false;
-      pointLabelLayer.visible = false;
-      ringLayer.visible = false;
-      imageLayer.visible = false;
-      renderer.setRenderTarget(compositor.target);
-      renderer.setClearColor(0x000000, 0);
-      renderer.render(scene, camera);
-      renderer.setClearColor(getBackgroundColor({ isDark: isDarkMode }), 1);
-
-      // 2) Background + backplate (σ grid + dendrogram edges) to the screen.
-      //    Drawn before the composite so the glow sits above them but below
-      //    the sharp content drawn last.
-      halo.visible = false;
-      dendrogramAliasHaloLayer.halo.visible = false;
-      graphBackplate.visible = true;
-      dendrogramLayer.visible = true;
-      renderer.setRenderTarget(null);
-      renderer.render(scene, camera);
-
-      // 3) Composite the upsampled glow over the background + tree.
-      compositor.composite(renderer);
-
-      // 4) Sharp pass: core dots + labels + rings + images over the composite
-      //    (the dendrogram edges are already drawn). autoClear off so the
-      //    glow/background isn't wiped.
-      core.visible = showPointCores;
-      dendrogramAliasHaloLayer.halo.visible = false;
-      graphBackplate.visible = false;
-      dendrogramLayer.visible = false;
-      pointLabelLayer.visible = showLabels;
-      ringLayer.visible = true;
-      imageLayer.visible = true;
-      // eslint-disable-next-line @typescript-eslint/naming-convention -- captures three.js renderer.autoClear to restore after render
-      const previousAutoClear = renderer.autoClear;
-      renderer.autoClear = false;
-      renderer.render(scene, camera);
-      renderer.autoClear = previousAutoClear;
-
-      // Leave the scene in a sane default for any stray render.
-      graphBackplate.visible = true;
-      dendrogramLayer.visible = true;
-      dendrogramAliasHaloLayer.halo.visible = false;
       renderOverlays();
       hasRenderedFrame = true;
       canvas.style.visibility = '';
@@ -545,31 +493,31 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       resolution: props.size,
       requestRender: scheduleRender,
     });
+    const profileCurves = createAttributeProfileLayer({
+      camera,
+      selectedKey: selectedProfileFontKey,
+      layout: profileLayout,
+      filteredKeys: props.filteredKeys,
+      getPointByKey: (fontKey) =>
+        props.getPointByKey(profilePointKey(fontKey, 0)),
+      colorSpace: graphOutputColorSpace,
+      unitsPerPixel: props.zoomFactor,
+      requestRender: scheduleRender,
+    });
+    const pointHalos = new Group();
+    pointHalos.add(pointLayer.halo, dendrogramAliasHaloLayer.halo);
     const graphBackplate = new Group();
-    graphBackplate.add(
-      scatterGridLayer,
+    graphBackplate.add(scatterGridLayer, dendrogramLayer);
+    const foreground = new Group();
+    foreground.add(
       profileAxes.group,
-      createAttributeProfileLayer({
-        glow: props.glow,
-        camera,
-        selectedKey: selectedProfileFontKey,
-        layout: profileLayout,
-        filteredKeys: props.filteredKeys,
-        getPointByKey: (fontKey) =>
-          props.getPointByKey(profilePointKey(fontKey, 0)),
-        colorSpace: graphOutputColorSpace,
-        unitsPerPixel: props.zoomFactor,
-        requestRender: scheduleRender,
-      }),
+      profileCurves.group,
+      pointLabelLayer,
+      pointLayer.core,
+      ringLayer,
+      imageLayer,
     );
-    scene.add(graphBackplate);
-    scene.add(dendrogramLayer);
-    scene.add(pointLabelLayer);
-    scene.add(pointLayer.core);
-    scene.add(pointLayer.halo);
-    scene.add(dendrogramAliasHaloLayer.halo);
-    scene.add(ringLayer);
-    scene.add(imageLayer);
+    scene.add(graphBackplate, foreground);
 
     // --- effect: clear color (theme) -------------------------------------
     // The renderer's clear color is the theme background; each layer handles its

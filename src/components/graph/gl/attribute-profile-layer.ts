@@ -7,6 +7,7 @@ import {
   Mesh,
   type OrthographicCamera,
   ShaderMaterial,
+  type WebGLRenderer,
 } from 'three';
 import { type AttributeProfileLayout } from '@/components/graph/layouts/attribute-profile-layout';
 import {
@@ -43,7 +44,6 @@ function createCurveStrip() {
 
 export function createAttributeProfileLayer(props: {
   camera: OrthographicCamera;
-  glow: Accessor<boolean>;
   selectedKey: Accessor<string | null>;
   layout: Accessor<AttributeProfileLayout | null>;
   filteredKeys: Accessor<Set<string>>;
@@ -183,9 +183,6 @@ export function createAttributeProfileLayer(props: {
   });
   createEffect(() => {
     const zoom = props.unitsPerPixel();
-    const radius = props.glow() ? 16 : 0;
-    material.uniforms['glowRadius']!.value = radius;
-    highlightMaterial.uniforms['glowRadius']!.value = radius;
     material.uniforms['unitsPerPixel']!.value = zoom;
     highlightMaterial.uniforms['unitsPerPixel']!.value = zoom;
   });
@@ -193,5 +190,14 @@ export function createAttributeProfileLayer(props: {
     material.dispose();
     highlightMaterial.dispose();
   });
-  return group;
+  return {
+    group,
+    renderGlow(renderer: WebGLRenderer) {
+      material.uniforms['glowRadius']!.value = 48;
+      highlightMaterial.uniforms['glowRadius']!.value = 48;
+      renderer.render(group, props.camera);
+      material.uniforms['glowRadius']!.value = 0;
+      highlightMaterial.uniforms['glowRadius']!.value = 0;
+    },
+  };
 }

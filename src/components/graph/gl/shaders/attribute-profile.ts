@@ -43,12 +43,14 @@ export const profileFragmentShader = /* glsl */ `
     float offset = vY - vDelta * smoothstep(0.0, 1.0, vT);
     float slope = 6.0 * vDelta * vT * (1.0 - vT) / spanWidth;
     float normalLength = length(vec2(1.0, slope));
-    float aa = max(fwidth(offset), 0.000001);
-    float coverage = clamp(0.5 + (0.5 * lineWidth * unitsPerPixel * normalLength - abs(offset)) / aa, 0.0, 1.0);
+    float coverage;
     if (glowRadius > 0.0) {
       float distancePx = abs(offset) / (normalLength * unitsPerPixel);
       float halo = 1.0 - smoothstep(0.0, glowRadius, max(0.0, distancePx - 0.5 * lineWidth));
-      coverage = max(coverage, 0.10 * halo * halo);
+      coverage = 0.16 * halo * halo;
+    } else {
+      float aa = max(fwidth(offset), 0.000001);
+      coverage = clamp(0.5 + (0.5 * lineWidth * unitsPerPixel * normalLength - abs(offset)) / aa, 0.0, 1.0);
     }
     if (coverage == 0.0) discard;
     gl_FragColor = vec4(vColor, opacity * coverage);
