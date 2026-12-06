@@ -146,16 +146,14 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
     const count = pointData.length;
     indexByKey = new Map();
     hiddenKeys = new Set();
-    const positions = new Float32Array(count * 3);
     for (const [index, point] of pointData.entries()) {
       indexByKey.set(point.key, index);
-      positions[index * 3] = point.x;
-      // Graph space is y-down; negate so the world is y-up for the camera.
-      positions[index * 3 + 1] = -point.y;
-      positions[index * 3 + 2] = 0;
     }
 
-    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.setAttribute(
+      'position',
+      new Float32BufferAttribute(new Float32Array(count * 3), 3),
+    );
     // Color and state are filled separately; allocate them empty so those
     // updates can write in place without reallocating.
     geometry.setAttribute(
@@ -270,6 +268,16 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
   createEffect(() => {
     const pointData = props.points();
     setPoints(pointData);
+    // Only positions move when zoom changes the scatter spacing. Reuse the
+    // existing GPU buffer and keep color, opacity and visibility independent.
+    createEffect(() => {
+      const positions = geometry.getAttribute('position');
+      for (const [index, point] of pointData.entries()) {
+        positions.setXY(index, point.x, -point.y);
+      }
+      positions.needsUpdate = true;
+      props.requestRender();
+    });
     untrack(() => {
       setColors(pointData);
       setActiveState(pointData, props.activePredicate());

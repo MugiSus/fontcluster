@@ -24,7 +24,6 @@ import {
   SAMPLE_IMAGE_BOX_HEIGHT_PX,
   SAMPLE_IMAGE_BOX_WIDTH_PX,
 } from './constants';
-import { fontPoints, getGraphPointByKey } from './font-point-index';
 import { profilePointKey } from './layouts/attribute-profile-layout';
 import { GraphGlLayer } from './gl/graph-gl-layer';
 import { SelectedFontActions } from './selected-font-actions';
@@ -242,14 +241,14 @@ export function GraphViewer(props: GraphViewerProps) {
 
   // Tree labels follow their leaf layout; scatter labels sit below each point.
   const pointLabels = createMemo<GraphPointLabel[]>(() => {
+    if (!props.showFontNames) return [];
     if (dendrogramTreeLayout()) return dendrogramLeafLabels();
     // Profile layouts have one position per font per axis. Shape only the
     // names admitted by the common screen-space detail selection.
     if (profileLayout()) {
-      if (!props.showFontNames) return [];
       const labels: GraphPointLabel[] = [];
       for (const key of graph.visibleDetailKeys()) {
-        const point = getGraphPointByKey(key);
+        const point = graph.getPointByKey(key);
         if (point)
           labels.push({
             key,
@@ -263,7 +262,7 @@ export function GraphViewer(props: GraphViewerProps) {
       }
       return labels;
     }
-    return fontPoints().map((point) => ({
+    return graph.allPoints().map((point) => ({
       key: point.key,
       text: point.item.meta.font_name,
       x: point.x,
@@ -278,8 +277,8 @@ export function GraphViewer(props: GraphViewerProps) {
   // point.
   const getSelectedActionAnchorPoint = (key: string) => {
     if (profileLayout())
-      return getGraphPointByKey(profilePointKey(key, clampedProfileAxis()));
-    const point = getGraphPointByKey(key);
+      return graph.getPointByKey(profilePointKey(key, clampedProfileAxis()));
+    const point = graph.getPointByKey(key);
     const anchor = selectedDendrogramAnchor();
     if (!point || !anchor) return point;
     return {
@@ -293,7 +292,7 @@ export function GraphViewer(props: GraphViewerProps) {
   const getPreviewAnchorPoint = (key: string) => {
     const layout = profileLayout();
     return layout
-      ? getGraphPointByKey(
+      ? graph.getPointByKey(
           profilePointKey(key, Math.max(0, layout.attributes.length - 1)),
         )
       : getSelectedActionAnchorPoint(key);
@@ -305,6 +304,9 @@ export function GraphViewer(props: GraphViewerProps) {
   const getZoomFocus = (): GraphCoordinate | undefined => {
     const key = selection.selectedKey();
     if (!key) return undefined;
+    const layout = activeGraphLayout();
+    // The displayed scatter point stays a fixed pixel offset from this anchor.
+    if (layout?.mode === 'scatter-plot') return layout.positionByKey.get(key);
     const point = getSelectedActionAnchorPoint(key);
     return point ? { x: point.x, y: point.y } : undefined;
   };
@@ -518,9 +520,9 @@ export function GraphViewer(props: GraphViewerProps) {
           }
           viewBox={viewport.viewBox}
           zoomFactor={viewport.zoomFactor}
-          points={fontPoints}
+          points={graph.allPoints}
           sampleAxisX={graph.sampleAxisX}
-          getPointByKey={getGraphPointByKey}
+          getPointByKey={graph.getPointByKey}
           filteredKeys={() => appState.fonts.filteredKeys}
           selectedKey={selectedPointKey}
           selectedDendrogramAnchor={selectedDendrogramAnchor}

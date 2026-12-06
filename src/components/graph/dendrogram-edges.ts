@@ -2,7 +2,8 @@ import { createMemo, createRoot } from 'solid-js';
 import { CubicBezierCurve, Vector2 } from 'three';
 import { arcPoints, polarPoint } from './layouts/radial-tree-layout';
 import { dendrogramTreeLayout } from './layouts/active-graph-layout';
-import { getGraphPointByKey } from './font-point-index';
+import { getClusterColorAngle } from '@/lib/cluster-colors';
+import { appState } from '@/store';
 import {
   type GraphCoordinate,
   type GraphPointData,
@@ -136,6 +137,10 @@ const dendrogramTree = createRoot(() => {
     const layout = dendrogramTreeLayout();
     if (!layout) return null;
     const { topology } = layout;
+    const leafFont = (key: string) =>
+      layout.positionByKey.has(key)
+        ? appState.fonts.displayData[key]
+        : undefined;
 
     const nodes: PositionedDendrogramNode[] = topology.nodes.map(
       (node, nodeIndex) => ({
@@ -154,8 +159,9 @@ const dendrogramTree = createRoot(() => {
         // Branch endpoints use the same representative-font color as their
         // visible node/sample, including merges that span multiple clusters.
         colorAngle: node?.representativeKey
-          ? (getGraphPointByKey(node.representativeKey)?.colorAngle ??
-            node.colorAngle)
+          ? (getClusterColorAngle(
+              leafFont(node.representativeKey)?.computed?.clustering,
+            ) ?? node.colorAngle)
           : node?.colorAngle,
         mergeIndex: node?.mergeIndex ?? null,
         height: node?.height ?? 0,
@@ -167,26 +173,26 @@ const dendrogramTree = createRoot(() => {
       const node = topology.nodes[leafIndex];
       const positioned = nodes[leafIndex];
       if (!node?.key || !positioned?.center) continue;
-      const point = getGraphPointByKey(node.key);
-      if (!point) continue;
+      const font = leafFont(node.key);
+      if (!font) continue;
       labels.push(
         layout.mode === 'radial-tree'
           ? {
               key: node.key,
-              text: point.item.meta.font_name,
+              text: font.meta.font_name,
               x: positioned.center.x,
               y: positioned.center.y,
               orientation: 'radial',
               angle: positioned.angle,
-              colorAngle: point.colorAngle,
+              colorAngle: positioned.colorAngle,
             }
           : {
               key: node.key,
-              text: point.item.meta.font_name,
+              text: font.meta.font_name,
               x: positioned.center.x,
               y: positioned.center.y,
               orientation: 'rightward',
-              colorAngle: point.colorAngle,
+              colorAngle: positioned.colorAngle,
             },
       );
     }
@@ -279,13 +285,13 @@ const dendrogramTree = createRoot(() => {
       ) {
         continue;
       }
-      const representativePoint = getGraphPointByKey(node.representativeKey);
-      if (!representativePoint) continue;
+      const font = leafFont(node.representativeKey);
+      if (!font) continue;
       const alias: DendrogramNodeDot = {
         key: `dendrogram:${nodeIndex}`,
         nodeIndex,
         safeName: node.representativeKey,
-        item: representativePoint.item,
+        item: font,
         x: node.center.x,
         y: node.center.y,
         colorAngle: node.colorAngle,

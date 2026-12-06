@@ -11,12 +11,7 @@ import {
   dendrogramImageAnchors,
 } from './dendrogram-edges';
 import { collectVisibleRadialImageKeys } from './radial-image-visibility';
-import {
-  findNearestSelectableFontPoint,
-  findSelectableFontPoint,
-  fontPoints,
-  getVisibleDetailKeys,
-} from './font-point-index';
+import { createFontPointIndex } from './font-point-index';
 import { type GraphViewBox, type GraphVisibleBounds } from './types';
 
 const VISIBLE_BOUNDS_PADDING = 24;
@@ -30,6 +25,7 @@ interface UseGraphPointsProps {
 }
 
 export function useGraphPoints(props: UseGraphPointsProps) {
+  const index = createFontPointIndex(() => props.zoomFactor());
   // The viewport publishes once per animation frame; derive detail visibility
   // from that same frame instead of retaining a snapshot until movement stops.
   const visibleBounds = createMemo<GraphVisibleBounds | null>(() => {
@@ -85,7 +81,7 @@ export function useGraphPoints(props: UseGraphPointsProps) {
     const isAxisOnly = axis !== null && !props.showFontNames();
     if (isAxisOnly && (axis < bounds.minX || axis > bounds.maxX))
       return new Set<string>();
-    return getVisibleDetailKeys(
+    return index.getVisibleDetailKeys(
       isAxisOnly ? { ...bounds, minX: axis, maxX: axis } : bounds,
       props.zoomFactor(),
       props.showImages(),
@@ -125,9 +121,6 @@ export function useGraphPoints(props: UseGraphPointsProps) {
         );
   });
 
-  const findSelectablePoint = (x: number, y: number, radius: number) =>
-    findSelectableFontPoint(x, y, radius);
-
   const findSelectableDendrogramPoint = (
     x: number,
     y: number,
@@ -135,12 +128,13 @@ export function useGraphPoints(props: UseGraphPointsProps) {
   ) => selectableDendrogramAnchorTree().find(x, y, radius) ?? null;
 
   return {
-    allPoints: fontPoints,
+    allPoints: index.points,
+    getPointByKey: index.getPointByKey,
     sampleAxisX,
     visibleDetailKeys,
     visibleDendrogramImageKeys,
-    findSelectablePoint,
-    findNearestSelectablePoint: findNearestSelectableFontPoint,
+    findSelectablePoint: index.findSelectablePoint,
+    findNearestSelectablePoint: index.findNearestSelectablePoint,
     findSelectableDendrogramPoint,
   };
 }

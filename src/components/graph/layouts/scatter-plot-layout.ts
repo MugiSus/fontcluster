@@ -11,6 +11,11 @@ import {
 import { type GraphLayoutBase } from './types';
 
 export interface ScatterPlotLayout extends GraphLayoutBase<'scatter-plot'> {
+  /** PCA anchors in graph units, with the collision displacement in CSS pixels. */
+  readonly positionByKey: ReadonlyMap<
+    string,
+    GraphCoordinate & { offsetX: number; offsetY: number }
+  >;
   readonly gridLines: ScatterGridLine[];
   /** Projected (0σ, 0σ), which need not be the bounds' midpoint. */
   readonly origin: GraphCoordinate;
@@ -18,7 +23,7 @@ export interface ScatterPlotLayout extends GraphLayoutBase<'scatter-plot'> {
 
 /** Soft scale at which the standardised scatter axes become logarithmic. */
 const SYMLOG_CONSTANT = 1.25;
-/** Graph-space spacing, independent of camera zoom and detail visibility. */
+/** Collision radius at the reference scale of one graph unit per CSS pixel. */
 const MIN_COLLISION_RADIUS = 6;
 const MAX_COLLISION_RADIUS = 12;
 
@@ -122,10 +127,6 @@ export function createScatterPlotLayout(
   // Finish without the anchors pulling already separated neighbours together.
   simulation.force('x', null).force('y', null).tick(20);
 
-  const positionByKey = new Map<string, GraphCoordinate>(
-    nodes.map(({ key, x, y }) => [key, { x, y }]),
-  );
-
   return {
     mode: 'scatter-plot',
     width: GRAPH_SIZE,
@@ -134,9 +135,12 @@ export function createScatterPlotLayout(
       x: projectionX.project(0),
       y: GRAPH_SIZE - projectionY.project(0),
     },
-    positionByKey,
-    // Gridlines remain a reference for the original PCA projection; relaxed
-    // point positions no longer encode exact sigma values.
+    positionByKey: new Map(
+      nodes.map(({ key, x, y, targetX, targetY }) => [
+        key,
+        { x: targetX, y: targetY, offsetX: x - targetX, offsetY: y - targetY },
+      ]),
+    ),
     gridLines: [
       ...sigmaGridLines('x', projectionX),
       ...sigmaGridLines('y', projectionY),
