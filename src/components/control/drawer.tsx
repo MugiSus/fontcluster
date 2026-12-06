@@ -9,11 +9,13 @@ export function ControlDrawer(props: {
   onBackdropWheel: (event: WheelEvent) => void;
 }) {
   const { t } = useI18n();
+  let closeButton: HTMLButtonElement | undefined;
   // Keep ControlContent mounted under the drawer's owner so closing the drawer
   // detaches the form without discarding unsaved stage edits.
   const controlContent = <ControlContent />;
+  // The app shell already locks document scrolling; only the form scrolls.
   return (
-    <Dialog.Root>
+    <Dialog.Root preventScroll={false}>
       <div class='rounded-full border border-border/50 bg-background/50 shadow-inner-background backdrop-blur-md'>
         <Dialog.Trigger
           as={Button<'button'>}
@@ -30,7 +32,15 @@ export function ControlDrawer(props: {
           class='fixed inset-0 z-50 bg-black/20 duration-200 data-closed:animate-out data-closed:fade-out-0 data-expanded:animate-in data-expanded:fade-in-0 motion-reduce:animate-none'
           onWheel={props.onBackdropWheel}
         />
-        <Dialog.Content class='fixed inset-y-0 left-0 z-50 flex w-80 max-w-full flex-col border-r bg-background text-foreground shadow-xl outline-hidden duration-200 data-closed:animate-out data-closed:slide-out-to-left data-expanded:animate-in data-expanded:slide-in-from-left motion-reduce:animate-none'>
+        <Dialog.Content
+          class='fixed inset-y-0 left-0 z-50 flex w-80 max-w-full flex-col border-r bg-background text-foreground shadow-xl outline-hidden duration-200 contain-content data-closed:animate-out data-closed:slide-out-to-left data-expanded:animate-in data-expanded:slide-in-from-left motion-reduce:animate-none'
+          onOpenAutoFocus={(event) => {
+            if (closeButton) {
+              event.preventDefault();
+              closeButton.focus({ preventScroll: true });
+            }
+          }}
+        >
           <div class='flex h-10 shrink-0 items-center border-b pr-1.5 pl-4'>
             <Dialog.Title
               data-tauri-drag-region
@@ -40,6 +50,7 @@ export function ControlDrawer(props: {
             </Dialog.Title>
             <Dialog.CloseButton
               as={Button<'button'>}
+              ref={closeButton}
               variant='ghost'
               size='icon'
               class='size-8 rounded-full text-muted-foreground'
