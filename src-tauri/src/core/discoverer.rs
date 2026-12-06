@@ -7,13 +7,13 @@
 //! [`FontRenderSource`] is returned for each kept font so the renderer can
 //! later reopen exactly the right face.
 
-use crate::config::FontSource;
+use crate::config::{FontSource, FontStyle};
 use crate::core::AppState;
 use crate::error::{AppError, Result};
 use fontdb::{FaceInfo, Source};
 use rayon::prelude::*;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use swash::{FontRef, StringId};
 
 /// Where to reopen a discovered font face for rendering: a file path plus the
@@ -26,7 +26,7 @@ pub struct FontRenderSource {
 
 /// Output of a discovery run.
 pub struct DiscoveryResult {
-    /// Families that matched, grouped by requested weight.
+    /// Families with a matching face, grouped by requested weight.
     pub discovered_fonts: HashMap<i32, Vec<String>>,
     /// How to reopen each kept font, keyed by `safe_name`.
     pub render_sources: HashMap<String, FontRenderSource>,
@@ -34,7 +34,7 @@ pub struct DiscoveryResult {
 
 /// Raw, per-face metadata pulled straight from a font's name table before
 /// families are grouped and weights are matched.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone)]
 pub struct ExtractedMeta {
     pub display_name: String,
     pub family_names: HashMap<String, String>,
@@ -52,6 +52,7 @@ pub struct ExtractedMeta {
     pub designer_url: Option<String>,
     pub sample_text: Option<String>,
     pub actual_weight: i32,
+    pub slant: fontdb::Style,
     pub available_weights: Vec<String>,
     pub path: PathBuf,
     pub font_index: u32,
@@ -63,16 +64,6 @@ pub struct Discoverer {}
 impl Discoverer {
     pub fn new() -> Self {
         Self {}
-    }
-
-    /// Recovers a Google Fonts family name from a downloaded file path.
-    ///
-    /// Files are saved as `Family_Name_Weight400.ttf` (see
-    /// [`crate::core::google_fonts_downloader`]); this reverses that encoding.
-    fn google_font_family_from_path(path: &Path) -> Option<String> {
-        let stem = path.file_stem()?.to_str()?;
-        let family = stem.split_once("_Weight")?.0;
-        Some(family.replace('_', " "))
     }
 
     /// Reads a single localised name-table string, preferring English.
@@ -149,6 +140,29 @@ impl Discoverer {
             .unwrap_or_else(|| "Regular".to_string())
     }
 
+    /// Picks the face closest to `target_weight` among `faces`.
+    ///
+    /// Accepts faces within ~50 units of the target weight, closest wins. The
+    /// window is biased away from the 400 (regular) anchor so a light target
+    /// leans lighter and a bold target leans bolder on ties.
+    fn closest_weight<'a>(
+        faces: impl Iterator<Item = &'a ExtractedMeta>,
+        target_weight: i32,
+    ) -> Option<&'a ExtractedMeta> {
+        faces
+            .filter(|m| {
+                let diff = m.actual_weight - target_weight;
+                if target_weight < 400 {
+                    diff > -50 && diff <= 50
+                } else if target_weight > 400 {
+                    diff >= -50 && diff < 50
+                } else {
+                    diff > -50 && diff < 50
+                }
+            })
+            .min_by_key(|m| (m.actual_weight - target_weight).abs())
+    }
+
     /// Parses one face and extracts its [`ExtractedMeta`].
     ///
     /// Returns an error (so the caller skips the face) when the font is
@@ -219,6 +233,7 @@ impl Discoverer {
             designer_url: Self::localized_value(&font, StringId::DesignerUrl),
             sample_text: Self::localized_value(&font, StringId::SampleText),
             actual_weight: face.weight.0 as i32,
+            slant: face.style,
             available_weights: Vec::new(),
             path,
             font_index: index,
@@ -236,14 +251,16 @@ impl Discoverer {
         &self,
         state: &AppState,
         google_fonts_dir: Option<PathBuf>,
+        used_upright_fallback: bool,
     ) -> Result<DiscoveryResult> {
-        let (text, target_weights, session_id, font_set) = {
+        let (text, target_weights, target_styles, session_id, font_set) = {
             let guard = state.current_session.lock().unwrap();
             let s = guard.as_ref().unwrap();
             let rendering = &s.algorithm.rendering;
             (
                 rendering.text.clone(),
                 rendering.weights.clone(),
+                rendering.styles.clone(),
                 s.session_id.clone(),
                 rendering.font_set.clone(),
             )
@@ -301,10 +318,20 @@ impl Discoverer {
             );
 
             let mut families: HashMap<String, Vec<ExtractedMeta>> = HashMap::new();
-            for meta in all_metas {
+            for mut meta in all_metas {
                 let family_name = if is_google_fonts {
-                    Self::google_font_family_from_path(&meta.path)
-                        .unwrap_or_else(|| Self::internal_family_name(&meta))
+                    let (family, weight, slant) =
+                        super::google_fonts_downloader::downloaded_variant(&meta.path).ok_or_else(
+                            || {
+                                AppError::Processing(format!(
+                                    "Invalid downloaded subset name: {}",
+                                    meta.path.display()
+                                ))
+                            },
+                        )?;
+                    meta.actual_weight = weight;
+                    meta.slant = slant;
+                    family
                 } else {
                     Self::internal_family_name(&meta)
                 };
@@ -328,27 +355,23 @@ impl Discoverer {
                         .collect();
 
                     for &tw in target_weights_ref {
-                        // Accept faces within ~50 units of the target weight,
-                        // closest wins. The window is biased away from the
-                        // 400 (regular) anchor so a light target leans lighter
-                        // and a bold target leans bolder on ties.
-                        let best = family_metas
-                            .iter()
-                            .filter(|m| {
-                                let diff = m.actual_weight - tw;
-                                if tw < 400 {
-                                    diff > -50 && diff <= 50
-                                } else if tw > 400 {
-                                    diff >= -50 && diff < 50
-                                } else {
-                                    diff > -50 && diff < 50
-                                }
-                            })
-                            .min_by_key(|m| (m.actual_weight - tw).abs());
-
-                        if let Some(meta) = best {
-                            let safe_name =
-                                crate::config::FontMetadata::generate_safe_name(&family_name, tw);
+                        for style in [FontStyle::Normal, FontStyle::Italic] {
+                            if !target_styles.contains(&style) {
+                                continue;
+                            }
+                            let Some(meta) = style.face_styles().iter().find_map(|slant| {
+                                Self::closest_weight(
+                                    family_metas.iter().filter(|m| m.slant == *slant),
+                                    tw,
+                                )
+                            }) else {
+                                continue;
+                            };
+                            let safe_name = crate::config::FontMetadata::generate_safe_name(
+                                &family_name,
+                                tw,
+                                style,
+                            );
                             let font_meta = crate::config::FontMetadata {
                                 source: if is_google_fonts {
                                     FontSource::GoogleFonts
@@ -374,6 +397,7 @@ impl Discoverer {
                                 designer_url: meta.designer_url.clone(),
                                 sample_text: meta.sample_text.clone(),
                                 weight: tw,
+                                font_style: style,
                                 weights: available_weights.clone(),
                                 font_index: meta.font_index,
                             };
@@ -413,6 +437,10 @@ impl Discoverer {
                 }
                 render_sources.insert(safe_name, render_source);
             }
+            for families in discovered.values_mut() {
+                families.sort_unstable();
+                families.dedup();
+            }
             Ok(DiscoveryResult {
                 discovered_fonts: discovered,
                 render_sources,
@@ -428,9 +456,9 @@ impl Discoverer {
             return Ok(discovered);
         }
 
-        let total_discovered: usize = discovered.discovered_fonts.values().map(|v| v.len()).sum();
+        let total_discovered = discovered.render_sources.len();
         println!(
-            "✅ Discovery complete. Discovered {} font-weight pairs.",
+            "✅ Discovery complete. Discovered {} font samples.",
             total_discovered
         );
         for (w, list) in &discovered.discovered_fonts {
@@ -439,6 +467,7 @@ impl Discoverer {
 
         state.update_session(|session| {
             session.discovered_fonts = discovered.discovered_fonts.clone();
+            session.has_upright_fallback = used_upright_fallback;
         })?;
 
         Ok(discovered)

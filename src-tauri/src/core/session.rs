@@ -325,6 +325,7 @@ impl AppState {
             created_at: chrono::Utc::now(),
             modified_at: chrono::Utc::now(),
             discovered_fonts: HashMap::new(),
+            has_upright_fallback: false,
             algorithm,
             status: ProcessingStatus::default(),
         };
@@ -531,6 +532,7 @@ impl AppState {
         }
         self.update_session(|session| {
             session.discovered_fonts.clear();
+            session.has_upright_fallback = false;
             session.status.clusters_amount = 0;
             session.status.samples_amount = 0;
             session.status.clustering_stats = Default::default();

@@ -1,7 +1,10 @@
 import { batch } from 'solid-js';
 import { GRAPH_MODE_CAPABILITIES } from '@/lib/graph-modes';
 import { setAppState, type GraphMode } from '@/store';
-import { type FontWeight } from '@/types/font';
+import { type FontStyle, type FontWeight } from '@/types/font';
+
+export const setGraphStyleFilter = (style: FontStyle | null) =>
+  setAppState('ui', 'graphStyleFilter', style);
 
 export const setActiveGraphWeights = (weights: FontWeight[]) =>
   setAppState('ui', 'activeGraphWeights', weights);

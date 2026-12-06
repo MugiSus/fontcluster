@@ -430,15 +430,16 @@ pub async fn run_jobs_pipeline(
             guard.as_ref().unwrap().algorithm.rendering.font_set.clone()
         };
         let disc = Discoverer::new();
-        let google_fonts_dir = if matches!(font_set, FontSet::SystemFonts) {
-            None
+        let (google_fonts_dir, used_upright_fallback) = if matches!(font_set, FontSet::SystemFonts)
+        {
+            (None, false)
         } else {
             let temp_dir =
                 tempfile::TempDir::new().map_err(|error| AppError::Io(error.to_string()))?;
-            GoogleFontsDownloader::new()
+            let used_fallback = GoogleFontsDownloader::new()
                 .download_fonts_to_dir(state, temp_dir.path().to_path_buf())
                 .await?;
-            Some(temp_dir)
+            (Some(temp_dir), used_fallback)
         };
 
         let discovery = disc
@@ -447,6 +448,7 @@ pub async fn run_jobs_pipeline(
                 google_fonts_dir
                     .as_ref()
                     .map(|dir| dir.path().to_path_buf()),
+                used_upright_fallback,
             )
             .await?;
 

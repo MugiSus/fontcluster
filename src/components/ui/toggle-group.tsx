@@ -94,6 +94,7 @@ type ToggleGroupItemProps<T extends ValidComponent = 'button'> =
   ToggleGroupPrimitive.ToggleGroupItemProps<T> &
     VariantProps<typeof toggleVariants> & {
       class?: string | undefined;
+      isDotDimmed?: boolean;
       children?: JSX.Element;
     };
 
@@ -102,6 +103,7 @@ const ToggleGroupItem = <T extends ValidComponent = 'button'>(
 ) => {
   const [local, others] = splitProps(props as ToggleGroupItemProps, [
     'class',
+    'isDotDimmed',
     'size',
     'variant',
     'children',
@@ -125,7 +127,10 @@ const ToggleGroupItem = <T extends ValidComponent = 'button'>(
         <div
           class={cn(
             dotVariants({ side: context.dotSide }),
-            'bg-current opacity-0 transition-opacity group-data-pressed:opacity-100',
+            'bg-current opacity-0 transition-opacity',
+            local.isDotDimmed
+              ? 'group-data-pressed:opacity-50'
+              : 'group-data-pressed:opacity-100',
           )}
         />
       </Show>

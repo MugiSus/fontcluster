@@ -1,4 +1,6 @@
 export type FontWeight = 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900;
+export const FONT_STYLES = ['normal', 'italic'] as const;
+export type FontStyle = (typeof FONT_STYLES)[number];
 
 export const WEIGHT_LABELS: Record<
   FontWeight,
@@ -38,6 +40,7 @@ export interface FontMetadata {
   designer_url?: string | null;
   sample_text?: string | null;
   weight: number;
+  font_style?: FontStyle;
   weights: string[];
   font_index: number;
 }

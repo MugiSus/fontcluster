@@ -31,7 +31,8 @@ import {
 } from 'lucide-solid';
 import { Button } from '@/components/ui/button';
 import { WeightSelector } from '@/components/weight-selector';
-import { type FontWeight } from '@/types/font';
+import { FontStyleSelector } from '@/components/font-style-selector';
+import { type FontStyle, type FontWeight } from '@/types/font';
 import {
   type AlgorithmConfig,
   type AttributeAxisConfig,
@@ -101,7 +102,10 @@ const CLUSTERING_METHOD_LABELS: Record<ClusteringMethod, string> = {
  * typed {@link FormData} into a {@link RenderingOptions} and falling back to
  * the default algorithm config for missing fields.
  */
-function parseRenderingConfig(formdata: FormData): RenderingOptions {
+function parseRenderingConfig(
+  formdata: FormData,
+  styles: FontStyle[],
+): RenderingOptions {
   const weights = ((formdata.get('weights') as string) || '')
     .split(',')
     .map(Number)
@@ -112,6 +116,7 @@ function parseRenderingConfig(formdata: FormData): RenderingOptions {
       (formdata.get('rendering-text') as string) ||
       DEFAULT_RENDERING_CONFIG.text,
     weights: weights.length > 0 ? weights : DEFAULT_RENDERING_CONFIG.weights,
+    styles,
     font_set: (formdata.get('rendering-font-set') ??
       DEFAULT_RENDERING_CONFIG.font_set) as FontSet,
     font_size:
@@ -233,6 +238,9 @@ export function ControlContent() {
   const [isAnalysisEnabled, setIsAnalysisEnabled] = createSignal(false);
   const [isClusteringEnabled, setIsClusteringEnabled] = createSignal(false);
   const [renderResetCount, setRenderResetCount] = createSignal(0);
+  const [draftStyles, setDraftStyles] = createSignal<FontStyle[]>();
+  const renderingStyles = (): FontStyle[] =>
+    draftStyles() ?? appState.session.algorithm.rendering.styles ?? ['normal'];
   const [clusterResetCount, setClusterResetCount] = createSignal(0);
   const [draftModelId, setDraftModelId] = createSignal(readSavedModelId());
   const [draftAttributes, setDraftAttributes] = createSignal<
@@ -253,6 +261,7 @@ export function ControlContent() {
   const handleRenderingEnabledChange = (isEnabled: boolean) => {
     setIsRenderingEnabled(isEnabled);
     if (!isEnabled) {
+      setDraftStyles(undefined);
       setRenderResetCount((count) => count + 1);
     }
   };
@@ -298,6 +307,7 @@ export function ControlContent() {
     `${appState.session.session_id}:${appState.session.modified_at}`;
   createEffect(
     on(sessionKey, () => {
+      setDraftStyles(undefined);
       setIsRenderingEnabled(false);
       setIsVectorizingEnabled(false);
       handleAnalysisEnabledChange(false);
@@ -439,7 +449,7 @@ export function ControlContent() {
 
     const formdata = new FormData(formRef);
     const rendering = isRenderingEnabled()
-      ? parseRenderingConfig(formdata)
+      ? parseRenderingConfig(formdata, renderingStyles())
       : appState.session.algorithm.rendering;
     const clustering = isClusteringEnabled()
       ? parseClusteringConfig(formdata, appState.session.algorithm.clustering)
@@ -560,6 +570,24 @@ export function ControlContent() {
                     weights={[100, 200, 300, 400, 500, 600, 700, 800, 900]}
                     defaultValue={appState.session.algorithm.rendering.weights}
                     isCompact
+                  />
+                </fieldset>
+              </li>
+              <li>
+                <fieldset
+                  disabled={!isRenderingEnabled()}
+                  class='flex items-center justify-between'
+                >
+                  <span class='text-xs font-medium text-muted-foreground'>
+                    {t.controlPanel.italic()}
+                  </span>
+                  <FontStyleSelector
+                    value={renderingStyles()}
+                    onChange={setDraftStyles}
+                    hasUprightFallback={
+                      !isRenderingEnabled() &&
+                      !!appState.session.has_upright_fallback
+                    }
                   />
                 </fieldset>
               </li>

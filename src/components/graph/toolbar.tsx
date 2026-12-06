@@ -63,6 +63,7 @@ export function GraphToolbar(props: GraphToolbarProps) {
     const sessionWeights = appState.session.algorithm.rendering.weights;
     return (
       appState.ui.searchQuery.length > 0 ||
+      appState.ui.graphStyleFilter !== null ||
       sessionWeights.some((weight) => !activeWeights.has(weight)) ||
       appState.ui.visibleGraphClusters.length > 0
     );

@@ -32,6 +32,7 @@ export const ja: Dictionary = {
       fresh: '新しく生成',
     },
     fonts: 'フォント',
+    italic: 'イタリック',
     model: 'モデル',
     downloadModel: 'モデルをダウンロード ({{size}} MB)',
     modelDownloading: 'モデルをダウンロード中...',

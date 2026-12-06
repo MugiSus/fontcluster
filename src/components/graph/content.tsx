@@ -1,10 +1,19 @@
-import { batch, createEffect, createSignal, Show, type JSX } from 'solid-js';
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  Show,
+  type JSX,
+} from 'solid-js';
 import { GraphControls } from './controls';
 import { GraphFilterDock } from './filter-dock';
 import { GraphViewer, type ViewportControls } from './graph-viewer';
 import { appState } from '@/store';
 import {
   setActiveGraphWeights,
+  setGraphStyleFilter,
   setGraphMode,
   setVisibleGraphClusters,
 } from '@/commands/graph';
@@ -35,6 +44,19 @@ export function GraphContent(props: GraphContentProps) {
   const [viewportControls, setViewportControls] =
     createSignal<ViewportControls | null>(null);
   const sessionWeights = () => appState.session.algorithm.rendering.weights;
+  const hasBothStyles = createMemo(
+    () =>
+      new Set(
+        Object.values(appState.fonts.displayData).map(
+          ({ meta }) => meta.font_style ?? 'normal',
+        ),
+      ).size > 1,
+  );
+  createEffect(
+    on([() => props.sessionKey, hasBothStyles], () =>
+      setGraphStyleFilter(null),
+    ),
+  );
 
   createEffect(() => {
     const weights = sessionWeights();
@@ -97,6 +119,7 @@ export function GraphContent(props: GraphContentProps) {
         <GraphFilterDock
           isOpen={isFilterOpen()}
           weights={sessionWeights()}
+          hasBothStyles={hasBothStyles()}
           onWeightsChange={setActiveGraphWeights}
           onOpenChange={setIsFilterOpen}
         />

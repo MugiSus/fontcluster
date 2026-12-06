@@ -11,6 +11,7 @@ import type {
 export const DEFAULT_RENDERING_CONFIG: RenderingOptions = {
   text: 'A',
   weights: [400],
+  styles: ['normal'],
   font_set: 'google_fonts_popular300',
   font_size: 224,
 };

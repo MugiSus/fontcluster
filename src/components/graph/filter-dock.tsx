@@ -9,12 +9,13 @@ import * as Collapsible from '@kobalte/core/collapsible';
 import { useI18n } from '@/i18n';
 import { appState } from '@/store';
 import { setSelectedFontKey } from '@/commands/font-selection';
-import { setVisibleGraphClusters } from '@/commands/graph';
+import { setGraphStyleFilter, setVisibleGraphClusters } from '@/commands/graph';
 import { cn } from '@/lib/utils';
-import { type FontWeight } from '@/types/font';
+import { FONT_STYLES, type FontWeight } from '@/types/font';
 import { useFilteredFontMetadataKeys } from '@/hooks/use-filtered-font-metadata-keys';
 import { createEscapeKeyDown } from '@kobalte/core/primitives/create-escape-key-down';
 import { WeightSelector } from '@/components/weight-selector';
+import { FontStyleSelector } from '@/components/font-style-selector';
 import { ClusterSelector } from '@/components/cluster-selector';
 
 /** How many of the largest clusters get a visibility toggle, for now. */
@@ -23,6 +24,7 @@ const MAX_CLUSTER_TOGGLES = 9;
 interface GraphFilterDockProps {
   isOpen: boolean;
   weights: FontWeight[];
+  hasBothStyles: boolean;
   onWeightsChange: (weights: FontWeight[]) => void;
   onOpenChange: (open: boolean) => void;
 }
@@ -147,6 +149,20 @@ export function GraphFilterDock(props: GraphFilterDockProps) {
                 }
               />
             </div>
+          </Show>
+
+          <Show when={props.hasBothStyles}>
+            <div class='mx-0.5 h-5 w-px bg-border/60' />
+            <FontStyleSelector
+              value={
+                appState.ui.graphStyleFilter
+                  ? [appState.ui.graphStyleFilter]
+                  : [...FONT_STYLES]
+              }
+              onChange={(styles) =>
+                setGraphStyleFilter(styles.length === 1 ? styles[0]! : null)
+              }
+            />
           </Show>
 
           <Show

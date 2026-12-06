@@ -4,6 +4,7 @@ import Fuse from 'fuse.js';
 import {
   type FontItem,
   type FontWeight,
+  type FontStyle,
   type FontItemRecord,
 } from './types/font';
 import { type DendrogramData, type SessionConfig } from './types/session';
@@ -39,6 +40,7 @@ export interface AppState {
     readonly selectedFontFamily: string | null;
     searchQuery: string;
     activeGraphWeights: FontWeight[];
+    graphStyleFilter: FontStyle | null;
     visibleGraphClusters: number[];
     /** Active graph layout. Lives in the store because graph layout modules
      *  derive their positions and visibility from the same mode. */
@@ -121,6 +123,7 @@ export const [appState, setAppState] = createStore<AppState>({
     },
     searchQuery: '',
     activeGraphWeights: [400],
+    graphStyleFilter: null,
     visibleGraphClusters: [],
     graphMode: 'scatter-plot',
     selectedDendrogramNode: null,
@@ -146,6 +149,7 @@ export const filteredKeysMemo = createRoot(() => {
     const q = appState.ui.searchQuery;
     const data = appState.fonts.displayData;
     const activeWeights = new Set(appState.ui.activeGraphWeights);
+    const style = appState.ui.graphStyleFilter;
     const visibleClusters = new Set(appState.ui.visibleGraphClusters);
     const keys = Object.keys(data);
     if (keys.length === 0) return new Set<string>();
@@ -162,6 +166,7 @@ export const filteredKeysMemo = createRoot(() => {
         const item = data[key];
         if (!item) return false;
         if (!activeWeights.has(item.meta.weight as FontWeight)) return false;
+        if (style && (item.meta.font_style ?? 'normal') !== style) return false;
         // No selection means "show every cluster"; otherwise keep only the
         // fonts whose cluster is one of the selected ones.
         if (visibleClusters.size > 0) {

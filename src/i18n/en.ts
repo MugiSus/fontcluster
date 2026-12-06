@@ -44,6 +44,7 @@ export const en = {
       fresh: 'Generate new',
     },
     fonts: 'fonts',
+    italic: 'Italic',
     model: 'model',
     downloadModel: 'Download Model ({{size}} MB)',
     modelDownloading: 'Downloading Model...',
