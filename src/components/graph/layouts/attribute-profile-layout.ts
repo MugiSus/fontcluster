@@ -1,5 +1,6 @@
 import { max } from 'd3-array';
 import { scaleLinear } from 'd3-scale';
+import { DEFAULT_CLUSTERING_CONFIG } from '@/constants/session';
 import {
   attributeProfiles,
   resolveProfileAttributes,
@@ -17,6 +18,7 @@ export const profilePointKey = (fontKey: string, axis: number) =>
 export function createAttributeProfileLayout(
   fonts: FontItemRecord,
   configuredAttributes?: readonly AttributeAxisConfig[],
+  enableZScoring = DEFAULT_CLUSTERING_CONFIG.enable_z_scoring,
 ) {
   const attributes = resolveProfileAttributes(configuredAttributes);
   const axisStep =
@@ -24,8 +26,10 @@ export function createAttributeProfileLayout(
       ? Math.min(MAX_AXIS_STEP, PROFILE_WIDTH / (attributes.length - 1))
       : 0;
   const width = attributes.length > 1 ? axisStep * (attributes.length - 1) : 0;
-  const rows = attributeProfiles(fonts, attributes);
-  const limit = Math.max(1, max(rows, (row) => max(row.values, Math.abs)) ?? 0);
+  const rows = attributeProfiles(fonts, attributes, enableZScoring);
+  const limit = enableZScoring
+    ? Math.max(1, max(rows, (row) => max(row.values, Math.abs)) ?? 0)
+    : 1;
   const profileY = scaleLinear()
     .domain([-limit, limit])
     .nice(8)
@@ -40,6 +44,7 @@ export function createAttributeProfileLayout(
   });
   return {
     mode: 'attribute-profile' as const,
+    enableZScoring,
     attributes,
     axisStep,
     width,

@@ -154,7 +154,11 @@ export function createProfileAxes(props: {
     const ticks = layout.ticks.map(({ value, y }) => ({
       y,
       text: label(
-        value === 0 ? '±0' : value > 0 ? '+' + value : String(value),
+        value === 0 && layout.enableZScoring
+          ? '±0'
+          : value > 0
+            ? '+' + value
+            : String(value),
         0,
         'right',
       ),

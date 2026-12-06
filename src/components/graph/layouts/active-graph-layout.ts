@@ -39,6 +39,7 @@ const layoutState = createRoot(() => {
         return createAttributeProfileLayout(
           appState.fonts.displayData,
           appState.session.algorithm.analysis?.attributes,
+          appState.session.algorithm.clustering.enable_z_scoring,
         );
       case 'radial-tree': {
         const currentTopology = topology();
