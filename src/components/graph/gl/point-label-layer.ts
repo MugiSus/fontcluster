@@ -110,6 +110,7 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
       if (!member) continue;
       const blockBounds = member.textRenderInfo?.blockBounds;
       const hasImageBox = presentations.get(label.key)?.showSample ?? false;
+      const position = label;
 
       if (label.orientation === 'radial' || label.orientation === 'angled') {
         const gap =
@@ -119,8 +120,8 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
           zoom;
         const isFlipped = Math.cos(label.angle) < 0;
         member.position.set(
-          label.x + Math.cos(label.angle) * gap,
-          -(label.y + Math.sin(label.angle) * gap),
+          position.x + Math.cos(label.angle) * gap,
+          -(position.y + Math.sin(label.angle) * gap),
           0,
         );
         member.rotation.z = isFlipped ? Math.PI - label.angle : -label.angle;
@@ -131,7 +132,7 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
             (hasImageBox ? SAMPLE_IMAGE_BOX_HEIGHT_PX / 2 : 0) +
             (blockBounds ? (blockBounds[2] - blockBounds[0]) / 2 : 0)) *
           zoom;
-        member.position.set(label.x + gap, -label.y, 0);
+        member.position.set(position.x + gap, -position.y, 0);
         member.rotation.z = 0;
       } else {
         const gap =
@@ -139,7 +140,7 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
             (hasImageBox ? SAMPLE_IMAGE_BOX_HEIGHT_PX / 2 : 0) +
             (blockBounds ? (blockBounds[3] - blockBounds[1]) / 2 : 0)) *
           zoom;
-        member.position.set(label.x, -(label.y + gap), 0);
+        member.position.set(position.x, -(position.y + gap), 0);
         member.rotation.z = 0;
       }
       member.scale.set(zoom, zoom, 1);

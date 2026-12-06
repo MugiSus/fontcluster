@@ -1,4 +1,4 @@
-import { type Accessor, createMemo } from 'solid-js';
+import { createMemo } from 'solid-js';
 import { quadtree, type Quadtree } from 'd3-quadtree';
 import { appState } from '@/store';
 import { getClusterColorAngle } from '@/lib/cluster-colors';
@@ -27,7 +27,7 @@ function createSelectableFontPointTree(
     .addAll(points);
 }
 
-export function createFontPointIndex(unitsPerPixel: Accessor<number>) {
+export function createFontPointIndex() {
   const points = createMemo<GraphPointData[]>(() => {
     const layout = activeGraphLayout();
     if (!layout) return [];
@@ -45,23 +45,6 @@ export function createFontPointIndex(unitsPerPixel: Accessor<number>) {
               y,
             }))
           : [];
-      }
-      if (layout.mode === 'scatter-plot') {
-        const anchor = layout.positionByKey.get(key);
-        if (!anchor) return [];
-        return [
-          {
-            key,
-            item,
-            colorAngle,
-            get x() {
-              return anchor.x + anchor.offsetX * unitsPerPixel();
-            },
-            get y() {
-              return anchor.y + anchor.offsetY * unitsPerPixel();
-            },
-          },
-        ];
       }
       const position = layout.positionByKey.get(key);
       return position ? [{ key, item, colorAngle, ...position }] : [];
@@ -82,9 +65,8 @@ export function createFontPointIndex(unitsPerPixel: Accessor<number>) {
     getPointByKey: (key: string) => byKey().get(key),
     findNearestSelectablePoint: (x: number, y: number) =>
       selectableTree().find(x, y),
-    findSelectablePoint: (x: number, y: number, radius: number) => {
-      return selectableTree().find(x, y, radius);
-    },
+    findSelectablePoint: (x: number, y: number, radius: number) =>
+      selectableTree().find(x, y, radius),
     getVisibleDetailKeys: (
       bounds: GraphVisibleBounds,
       scale: number,

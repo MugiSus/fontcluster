@@ -8,9 +8,6 @@ importers:
 
   .:
     dependencies:
-      '@corvu/drawer':
-        specifier: ^0.2.4
-        version: 0.2.4(solid-js@1.9.19)
       '@fontsource-variable/geist':
         specifier: ^5.3.0
         version: 5.3.0
@@ -296,21 +293,6 @@ packages:
 
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
-
-  '@corvu/dialog@0.2.4':
-    resolution: {integrity: sha512-n54vJq+fOy8GVrnYBdJpD6JXNuyx7LOeMrRxwzAvZnYGpW8+AA12tnb/P/2emJj/HjOO5otheGKb0breshdFlA==}
-    peerDependencies:
-      solid-js: ^1.8
-
-  '@corvu/drawer@0.2.4':
-    resolution: {integrity: sha512-7jQoGZ8ROB9CmXam2nMY2wEskU3IoFwZQywkF/7vrBc/edGsPv7mOVQ1GN6G+4nd7nrMZ3UtqHAhmRh9V0azlw==}
-    peerDependencies:
-      solid-js: ^1.8
-
-  '@corvu/utils@0.3.2':
-    resolution: {integrity: sha512-ZWlyWEE8qV9+CB9OAyo2bTrZGXQN9ZeM+JfYv89zoR+lRACKTDuoOZEdiyL8Uc7U5dUSH1uTqKhTTnaHWb+wZA==}
-    peerDependencies:
-      solid-js: ^1.8
 
   '@corvu/utils@0.4.2':
     resolution: {integrity: sha512-Ox2kYyxy7NoXdKWdHeDEjZxClwzO4SKM8plAaVwmAJPxHMqA0rLOoAsa+hBDwRLpctf+ZRnAd/ykguuJidnaTA==}
@@ -598,11 +580,6 @@ packages:
     peerDependencies:
       solid-js: ^1.6.12
 
-  '@solid-primitives/memo@1.5.4':
-    resolution: {integrity: sha512-zfhlY5PWtd6EFpLB64wTR5fARBxxHtYs2KDfAWmzetTmamStbskxiBfO/ZmeSxVz+x/orhdURb2LC3VhT32f7w==}
-    peerDependencies:
-      solid-js: ^1.6.12
-
   '@solid-primitives/props@3.2.4':
     resolution: {integrity: sha512-MXXdvi2TSB6d+0N6ueA/HP1j/Kh9SEc4WdF1ZDMLwPagxW6pIHHSS9xbRO0RjqSVpNP4j0nxCWT1hx3CkJNhNA==}
     peerDependencies:
@@ -625,11 +602,6 @@ packages:
 
   '@solid-primitives/scheduled@1.5.3':
     resolution: {integrity: sha512-oNwLE6E6lxJAWrc8QXuwM0k2oU1BnANnkChwMw82aK1j3+mWGJkG1IFe5gCwbV+afYmjI76t9JJV3md/8tLw+g==}
-    peerDependencies:
-      solid-js: ^1.6.12
-
-  '@solid-primitives/scheduled@1.5.4':
-    resolution: {integrity: sha512-WiGpLu4xA/QAAeJ901xWGn60Hixb6aQ6nnJBWr4sThrO9g6Dp5Ipxr0+MGpnMv30lEactdRwyYyjldn+SreFKw==}
     peerDependencies:
       solid-js: ^1.6.12
 
@@ -657,11 +629,6 @@ packages:
 
   '@solid-primitives/utils@6.4.1':
     resolution: {integrity: sha512-ISSB5QX1qP2ynrheIpYwc4oKR5Ny4siNuUyf1qZniy+Il+p/PtDB0QK1Dnle8noiHpwRD3gpPdubOC3qI/Zamg==}
-    peerDependencies:
-      solid-js: ^1.6.12
-
-  '@solid-primitives/utils@6.4.3':
-    resolution: {integrity: sha512-pA2KlF4s+tQEFWB403KY7+iRxykvd6GFjzTazgGSV54hi+p+Q52cChe4kU2+z0ietQu67VmHh7xxNmU1NEqUnw==}
     peerDependencies:
       solid-js: ^1.6.12
 
@@ -1863,16 +1830,6 @@ packages:
     resolution: {integrity: sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==}
     engines: {node: '>=8'}
 
-  solid-dismissible@0.1.1:
-    resolution: {integrity: sha512-9kcKBJIMdS+586cA1g63HYWxKh3h89leeNHbPZ1csYjuni+NvPBtNr11l0iEX2AKKEt6FHk6qNhc/gjoYAW1pA==}
-    peerDependencies:
-      solid-js: ^1.8
-
-  solid-focus-trap@0.1.9:
-    resolution: {integrity: sha512-LTyNki6GUJPRLXV5uMWPkYClB07SUMubbr2EkAddiR0CJCF/I283txilMU9RURSr/P8EewMfXWu2o3aWrK7A5A==}
-    peerDependencies:
-      solid-js: ^1.8
-
   solid-js@1.9.19:
     resolution: {integrity: sha512-NIrV/6o1FtmrA9iuAAYvnQJZaHrGcaH3LKSVj4kCiZfwqjCtJNDgIgR9XcqYl6KR/Lb3oRx1HrlyswPWR8SRvw==}
 
@@ -1895,11 +1852,6 @@ packages:
     resolution: {integrity: sha512-zUaC3WFiEDAQUIz3arc7NH5tHgCGkEPf27k2Q5QE5dtW8MZMRIDSm3fASBW1dKfW31S/dbnpazVP0fkCENHWkA==}
     peerDependencies:
       solid-js: ^1.6.0
-
-  solid-transition-size@0.1.4:
-    resolution: {integrity: sha512-ocHVnbfy23CgfaH4cEUR/AFg0Y3CEL8Oh3n9Qv8OHFJgPh+zkmERKZQfi/xH5XvxDCizg8VjPrVUhiHB1Gza8g==}
-    peerDependencies:
-      solid-js: ^1.8
 
   source-map-js@1.2.2:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
@@ -2217,28 +2169,6 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@corvu/dialog@0.2.4(solid-js@1.9.19)':
-    dependencies:
-      '@corvu/utils': 0.4.2(solid-js@1.9.19)
-      solid-dismissible: 0.1.1(solid-js@1.9.19)
-      solid-focus-trap: 0.1.9(solid-js@1.9.19)
-      solid-js: 1.9.19
-      solid-presence: 0.2.0(solid-js@1.9.19)
-      solid-prevent-scroll: 0.1.11(solid-js@1.9.19)
-
-  '@corvu/drawer@0.2.4(solid-js@1.9.19)':
-    dependencies:
-      '@corvu/dialog': 0.2.4(solid-js@1.9.19)
-      '@corvu/utils': 0.4.2(solid-js@1.9.19)
-      '@solid-primitives/memo': 1.5.4(solid-js@1.9.19)
-      solid-js: 1.9.19
-      solid-transition-size: 0.1.4(solid-js@1.9.19)
-
-  '@corvu/utils@0.3.2(solid-js@1.9.19)':
-    dependencies:
-      '@floating-ui/dom': 1.8.0
-      solid-js: 1.9.19
-
   '@corvu/utils@0.4.2(solid-js@1.9.19)':
     dependencies:
       '@floating-ui/dom': 1.8.0
@@ -2482,12 +2412,6 @@ snapshots:
       '@solid-primitives/utils': 6.4.1(solid-js@1.9.19)
       solid-js: 1.9.19
 
-  '@solid-primitives/memo@1.5.4(solid-js@1.9.19)':
-    dependencies:
-      '@solid-primitives/scheduled': 1.5.4(solid-js@1.9.19)
-      '@solid-primitives/utils': 6.4.3(solid-js@1.9.19)
-      solid-js: 1.9.19
-
   '@solid-primitives/props@3.2.4(solid-js@1.9.19)':
     dependencies:
       '@solid-primitives/utils': 6.4.1(solid-js@1.9.19)
@@ -2515,10 +2439,6 @@ snapshots:
     dependencies:
       solid-js: 1.9.19
 
-  '@solid-primitives/scheduled@1.5.4(solid-js@1.9.19)':
-    dependencies:
-      solid-js: 1.9.19
-
   '@solid-primitives/static-store@0.1.4(solid-js@1.9.19)':
     dependencies:
       '@solid-primitives/utils': 6.4.1(solid-js@1.9.19)
@@ -2535,10 +2455,6 @@ snapshots:
       solid-js: 1.9.19
 
   '@solid-primitives/utils@6.4.1(solid-js@1.9.19)':
-    dependencies:
-      solid-js: 1.9.19
-
-  '@solid-primitives/utils@6.4.3(solid-js@1.9.19)':
     dependencies:
       solid-js: 1.9.19
 
@@ -3524,16 +3440,6 @@ snapshots:
 
   shebang-regex@3.0.0: {}
 
-  solid-dismissible@0.1.1(solid-js@1.9.19):
-    dependencies:
-      '@corvu/utils': 0.4.2(solid-js@1.9.19)
-      solid-js: 1.9.19
-
-  solid-focus-trap@0.1.9(solid-js@1.9.19):
-    dependencies:
-      '@corvu/utils': 0.4.2(solid-js@1.9.19)
-      solid-js: 1.9.19
-
   solid-js@1.9.19:
     dependencies:
       csstype: 3.2.4
@@ -3561,11 +3467,6 @@ snapshots:
 
   solid-sonner@0.3.3(solid-js@1.9.19):
     dependencies:
-      solid-js: 1.9.19
-
-  solid-transition-size@0.1.4(solid-js@1.9.19):
-    dependencies:
-      '@corvu/utils': 0.3.2(solid-js@1.9.19)
       solid-js: 1.9.19
 
   source-map-js@1.2.2: {}

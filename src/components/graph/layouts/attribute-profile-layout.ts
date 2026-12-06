@@ -30,6 +30,21 @@ export function createAttributeProfileLayout(
   // Keep zero centered. Empty or all-zero profiles need a nonzero scale.
   const observedLimit = max(rows, (row) => max(row.values, Math.abs)) || 1;
   const limit = enableZScoring ? Math.max(1, observedLimit) : observedLimit;
+  // Z-scored profiles highlight axes beyond ±1σ. Raw cosine scores stay well
+  // inside ±1, so use their observed RMS around zero as the matching threshold.
+  let highlightThreshold = 1;
+  if (!enableZScoring) {
+    let sumSq = 0;
+    let count = 0;
+    for (const row of rows) {
+      for (const value of row.values) {
+        sumSq += value * value;
+        count += 1;
+      }
+    }
+    const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
+    highlightThreshold = rms > 0 ? rms : limit * 0.5;
+  }
   const profileY = scaleLinear()
     .domain([-limit, limit])
     .nice(8)
@@ -49,8 +64,8 @@ export function createAttributeProfileLayout(
     axisStep,
     width,
     height: PLOT_HEIGHT,
-    positiveThresholdY: profileY(1),
-    negativeThresholdY: profileY(-1),
+    positiveThresholdY: profileY(highlightThreshold),
+    negativeThresholdY: profileY(-highlightThreshold),
     ticks,
     profiles,
   };

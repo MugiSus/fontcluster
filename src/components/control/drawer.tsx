@@ -1,7 +1,6 @@
-import Drawer from '@corvu/drawer';
-import { createFocusScope } from '@kobalte/core/primitives/create-focus-scope';
+import * as DialogPrimitive from '@kobalte/core/dialog';
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from 'lucide-solid';
-import { createSignal } from 'solid-js';
+import { createEffect, createSignal, on } from 'solid-js';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n';
 import { ControlContent } from './content';
@@ -9,31 +8,50 @@ import { ControlContent } from './content';
 const edgeHandleClass =
   'top-1/2 flex h-12 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-r-md border border-l-0 border-border bg-background text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden';
 
-/** Solid UI's Solid 1 drawer, styled for the left edge of the graph. */
+/** Non-modal left-edge control drawer built on Kobalte Dialog. Kept force-mounted
+ *  on a GPU-composited transform layer so open/close never inserts or lays out
+ *  the form subtree mid-animation. */
 export function ControlDrawer() {
   const { t } = useI18n();
-  let closeButton!: HTMLButtonElement;
-  let trigger!: HTMLButtonElement;
+  const [isOpen, setIsOpen] = createSignal(false);
+  let contentRef: HTMLDivElement | undefined;
+  let closeButton: HTMLButtonElement | undefined;
+  let lastTrigger: HTMLButtonElement | undefined;
   const rememberTrigger = (
     event: MouseEvent & { currentTarget: HTMLButtonElement },
   ) => {
-    trigger = event.currentTarget;
+    lastTrigger = event.currentTarget;
   };
-  const [isPopupOpen, setIsPopupOpen] = createSignal(false);
-  // Keep ControlContent mounted under the drawer's owner so closing the drawer
-  // detaches the form without discarding unsaved stage edits.
-  const controlContent = <ControlContent onPopupOpenChange={setIsPopupOpen} />;
+  const controlContent = <ControlContent />;
+
+  createEffect(
+    on(
+      isOpen,
+      (open) => {
+        if (open) {
+          closeButton?.focus({ preventScroll: true });
+        } else if (
+          contentRef &&
+          document.activeElement instanceof Node &&
+          contentRef.contains(document.activeElement)
+        ) {
+          lastTrigger?.focus({ preventScroll: true });
+        }
+      },
+      { defer: true },
+    ),
+  );
+
   return (
-    <Drawer
-      side='left'
+    <DialogPrimitive.Root
+      open={isOpen()}
+      onOpenChange={setIsOpen}
       modal={false}
-      trapFocus={false}
-      closeOnEscapeKeyDown={!isPopupOpen()}
-      closeOnOutsidePointer={false}
-      closeOnOutsideFocus={false}
+      preventScroll={false}
+      forceMount
     >
       <div class='rounded-full border border-border/50 bg-background/50 shadow-inner-background backdrop-blur-md'>
-        <Drawer.Trigger
+        <DialogPrimitive.Trigger
           as={Button<'button'>}
           onClick={rememberTrigger}
           variant='ghost'
@@ -42,51 +60,49 @@ export function ControlDrawer() {
           aria-label={t.panels.open({ title: t.panels.control() })}
         >
           {t.panels.control()}
-        </Drawer.Trigger>
+        </DialogPrimitive.Trigger>
       </div>
-      <Drawer.Trigger
-        onClick={rememberTrigger}
+      <button
+        type='button'
+        onClick={(event) => {
+          rememberTrigger(event);
+          setIsOpen(true);
+        }}
+        aria-expanded={isOpen()}
         aria-label={t.panels.open({ title: t.panels.control() })}
         class={`fixed left-0 ${edgeHandleClass} aria-expanded:hidden`}
       >
         <ChevronRightIcon aria-hidden='true' class='size-4' />
-      </Drawer.Trigger>
-      <Drawer.Portal>
-        <Drawer.Content
-          ref={(panel: HTMLDivElement) => {
-            // Share the focus stack with the form's portalled Kobalte menus.
-            createFocusScope(
-              {
-                onMountAutoFocus: (event) => {
-                  event.preventDefault();
-                  closeButton.focus({ preventScroll: true });
-                },
-                onUnmountAutoFocus: (event) => {
-                  if (event.defaultPrevented) return;
-                  event.preventDefault();
-                  trigger.focus({ preventScroll: true });
-                },
-              },
-              () => panel,
-            );
+      </button>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Content
+          ref={contentRef}
+          aria-hidden={!isOpen()}
+          inert={!isOpen()}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => {
+            if (!isOpen()) event.preventDefault();
           }}
-          inert={Drawer.useContext().transitionState() === 'closing'}
-          class='fixed inset-y-0 left-0 z-50 flex w-80 max-w-[calc(100%-1.25rem)] flex-col border-r border-border bg-background text-foreground shadow-xl outline-hidden contain-layout after:pointer-events-none after:absolute after:inset-y-0 after:right-full after:w-1/2 after:bg-inherit data-transitioning:transition-transform data-transitioning:duration-200 motion-reduce:duration-0'
+          onPointerDownOutside={(event) => event.preventDefault()}
+          onFocusOutside={(event) => event.preventDefault()}
+          onInteractOutside={(event) => event.preventDefault()}
+          class='fixed inset-y-0 left-0 z-50 flex w-80 max-w-[calc(100%-1.25rem)] flex-col border-r border-border bg-background text-foreground shadow-xl outline-hidden transition-transform duration-200 ease-out will-change-transform contain-layout data-closed:pointer-events-none data-closed:translate-x-[calc(-100%-2rem)] data-expanded:translate-x-0 motion-reduce:transition-none'
         >
-          <Drawer.Close
+          <DialogPrimitive.CloseButton
             class={`absolute left-full ${edgeHandleClass}`}
             aria-label={t.panels.close({ title: t.panels.control() })}
           >
             <ChevronLeftIcon aria-hidden='true' class='size-4' />
-          </Drawer.Close>
+          </DialogPrimitive.CloseButton>
           <div class='flex h-10 shrink-0 items-center border-b pr-1.5 pl-4'>
-            <Drawer.Label
+            <DialogPrimitive.Title
               data-tauri-drag-region
               class='flex h-full min-w-0 flex-1 items-center justify-end-safe pr-2 text-right text-xs font-medium capitalize'
             >
               {t.panels.control()}
-            </Drawer.Label>
-            <Drawer.Close
+            </DialogPrimitive.Title>
+            <DialogPrimitive.CloseButton
               as={Button<'button'>}
               ref={closeButton}
               variant='ghost'
@@ -95,11 +111,11 @@ export function ControlDrawer() {
               aria-label={t.panels.close({ title: t.panels.control() })}
             >
               <XIcon class='size-3.5' />
-            </Drawer.Close>
+            </DialogPrimitive.CloseButton>
           </div>
           {controlContent}
-        </Drawer.Content>
-      </Drawer.Portal>
-    </Drawer>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

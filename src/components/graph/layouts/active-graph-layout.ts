@@ -35,12 +35,17 @@ const layoutState = createRoot(() => {
 
   const layout = createMemo<GraphLayout | null>(() => {
     switch (appState.ui.graphMode) {
-      case 'attribute-profile':
+      case 'attribute-profile': {
+        const clustering = appState.session.algorithm.clustering;
+        const isStandardized =
+          clustering.source !== 'analyzed_attributes' ||
+          clustering.enable_z_scoring;
         return createAttributeProfileLayout(
           appState.fonts.displayData,
           appState.session.algorithm.analysis?.attributes,
-          appState.session.algorithm.clustering.enable_z_scoring,
+          isStandardized,
         );
+      }
       case 'radial-tree': {
         const currentTopology = topology();
         return currentTopology ? createRadialTreeLayout(currentTopology) : null;

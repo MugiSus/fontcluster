@@ -304,9 +304,6 @@ export function GraphViewer(props: GraphViewerProps) {
   const getZoomFocus = (): GraphCoordinate | undefined => {
     const key = selection.selectedKey();
     if (!key) return undefined;
-    const layout = activeGraphLayout();
-    // The displayed scatter point stays a fixed pixel offset from this anchor.
-    if (layout?.mode === 'scatter-plot') return layout.positionByKey.get(key);
     const point = getSelectedActionAnchorPoint(key);
     return point ? { x: point.x, y: point.y } : undefined;
   };

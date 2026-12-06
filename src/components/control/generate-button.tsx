@@ -22,7 +22,6 @@ import {
 import { useI18n } from '@/i18n';
 
 type GenerateButtonProps = {
-  onOpenChange: (open: boolean) => void;
   canRun: (mode: ProcessingRunMode) => boolean;
   hasEnabledStages: boolean;
   primaryMode: Extract<ProcessingRunMode, 'in_place_changed' | 'fresh'>;
@@ -44,7 +43,7 @@ export function GenerateButton(props: GenerateButtonProps) {
   return (
     <div
       data-ready={primaryEnabled() ? '' : undefined}
-      class='group/action relative flex w-full border-t p-4 data-ready:border-white motion-safe:transition-colors'
+      class='group/action relative flex w-full border-t p-4 data-ready:border-foreground motion-safe:transition-colors'
     >
       <Tooltip>
         <TooltipTrigger
@@ -53,7 +52,7 @@ export function GenerateButton(props: GenerateButtonProps) {
           disabled={!primaryEnabled()}
           variant='outline'
           size='sm'
-          class='relative flex min-w-0 flex-1 items-center gap-2 rounded-l-full rounded-r-none border-r-0 text-sm font-black tabular-nums shadow-xs group-data-ready/action:border-white motion-reduce:transition-none'
+          class='relative flex min-w-0 flex-1 items-center gap-2 rounded-l-full rounded-r-none border-r-0 text-sm font-black tabular-nums shadow-xs group-data-ready/action:border-foreground motion-reduce:transition-none'
           onClick={() => select(props.primaryMode)}
         >
           {props.primaryMode === 'fresh' ? (
@@ -72,7 +71,7 @@ export function GenerateButton(props: GenerateButtonProps) {
         </TooltipContent>
       </Tooltip>
 
-      <DropdownMenu onOpenChange={props.onOpenChange}>
+      <DropdownMenu>
         <DropdownMenuTrigger
           as={Button<'button'>}
           type='button'
@@ -80,7 +79,7 @@ export function GenerateButton(props: GenerateButtonProps) {
           variant='outline'
           size='sm'
           aria-label={t.controlPanel.generateModes.open()}
-          class='size-9 shrink-0 rounded-l-none rounded-r-full border-l px-0 shadow-xs group-data-ready/action:border-white motion-reduce:transition-none'
+          class='size-9 shrink-0 rounded-l-none rounded-r-full border-l px-0 shadow-xs group-data-ready/action:border-foreground motion-reduce:transition-none'
         >
           <ChevronUpIcon />
         </DropdownMenuTrigger>

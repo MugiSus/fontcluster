@@ -25,7 +25,7 @@ interface UseGraphPointsProps {
 }
 
 export function useGraphPoints(props: UseGraphPointsProps) {
-  const index = createFontPointIndex(() => props.zoomFactor());
+  const index = createFontPointIndex();
   // The viewport publishes once per animation frame; derive detail visibility
   // from that same frame instead of retaining a snapshot until movement stops.
   const visibleBounds = createMemo<GraphVisibleBounds | null>(() => {

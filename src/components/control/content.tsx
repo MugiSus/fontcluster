@@ -25,7 +25,7 @@ import {
   ChartNoAxesColumnIcon,
   CircleAlertIcon,
   CircleArrowDownIcon,
-  NetworkIcon,
+  GitForkIcon,
   ScanTextIcon,
   TypeIcon,
 } from 'lucide-solid';
@@ -51,6 +51,7 @@ import {
   createDefaultAnalysisAttributes,
   DEFAULT_ANALYSIS_CONFIG,
   DEFAULT_CLUSTERING_CONFIG,
+  DEFAULT_PROFILE_ATTRIBUTES,
   DEFAULT_RENDERING_CONFIG,
   DEFAULT_VECTORIZING_CONFIG,
   FONTCLIP_PRECISION_MODELS,
@@ -79,6 +80,10 @@ const FONT_SET_KEYS: FontSet[] = [
   'google_fonts_popular1500',
   'google_fonts_all',
 ];
+
+const BUILTIN_ATTRIBUTE_SET: ReadonlySet<string> = new Set(
+  DEFAULT_PROFILE_ATTRIBUTES,
+);
 
 /** Algorithm proper names shared across locales. */
 const CLUSTERING_METHOD_LABELS: Record<ClusteringMethod, string> = {
@@ -186,9 +191,7 @@ function haveSameEnabledAttributeSet(
  * backend responsibilities. The catalog supplies the explicit download link;
  * jobs verify the installation only when they reach a stage needing the model.
  */
-export function ControlContent(props: {
-  onPopupOpenChange: (open: boolean) => void;
-}) {
+export function ControlContent() {
   const { t, locale } = useI18n();
   const {
     catalog,
@@ -198,12 +201,9 @@ export function ControlContent(props: {
     isDownloading,
   } = useModelCatalog();
   const fontSetLabel = (fontSet: FontSet) => t.controlPanel.fontSets[fontSet]();
-  const readSavedModelId = () => {
-    const id = appState.session.algorithm.vectorizing?.model_id;
-    return id && FONTCLIP_PRECISION_MODELS.includes(id)
-      ? id
-      : DEFAULT_VECTORIZING_CONFIG.model_id;
-  };
+  const readSavedModelId = () =>
+    appState.session.algorithm.vectorizing?.model_id ||
+    DEFAULT_VECTORIZING_CONFIG.model_id;
   const readSavedAttributes = (): AttributeAxisConfig[] => {
     const saved = appState.session.algorithm.analysis?.attributes;
     return saved && saved.length > 0
@@ -218,6 +218,8 @@ export function ControlContent(props: {
   const [isVectorizingEnabled, setIsVectorizingEnabled] = createSignal(false);
   const [isAnalysisEnabled, setIsAnalysisEnabled] = createSignal(false);
   const [isClusteringEnabled, setIsClusteringEnabled] = createSignal(false);
+  const [renderResetCount, setRenderResetCount] = createSignal(0);
+  const [clusterResetCount, setClusterResetCount] = createSignal(0);
   const [draftModelId, setDraftModelId] = createSignal(readSavedModelId());
   const [draftAttributes, setDraftAttributes] = createSignal<
     AttributeAxisConfig[]
@@ -225,11 +227,21 @@ export function ControlContent(props: {
   const [useAnalyzedAttributes, setUseAnalyzedAttributes] = createSignal(
     appState.session.algorithm.clustering.source === 'analyzed_attributes',
   );
+  const [isZScoringEnabled, setIsZScoringEnabled] = createSignal(
+    appState.session.algorithm.clustering.enable_z_scoring ??
+      DEFAULT_CLUSTERING_CONFIG.enable_z_scoring,
+  );
   const [isPreprocessPcaEnabled, setIsPreprocessPcaEnabled] = createSignal(
     appState.session.algorithm.clustering.enable_preprocess_pca,
   );
 
   // Disabling a stage discards its unsaved draft back to the persisted session.
+  const handleRenderingEnabledChange = (isEnabled: boolean) => {
+    setIsRenderingEnabled(isEnabled);
+    if (!isEnabled) {
+      setRenderResetCount((count) => count + 1);
+    }
+  };
   const handleVectorizingEnabledChange = (isEnabled: boolean) => {
     setIsVectorizingEnabled(isEnabled);
     if (!isEnabled) {
@@ -248,9 +260,14 @@ export function ControlContent(props: {
       setUseAnalyzedAttributes(
         appState.session.algorithm.clustering.source === 'analyzed_attributes',
       );
+      setIsZScoringEnabled(
+        appState.session.algorithm.clustering.enable_z_scoring ??
+          DEFAULT_CLUSTERING_CONFIG.enable_z_scoring,
+      );
       setIsPreprocessPcaEnabled(
         appState.session.algorithm.clustering.enable_preprocess_pca,
       );
+      setClusterResetCount((count) => count + 1);
     }
   };
   const clearRunCooldown = debounce(() => {
@@ -267,7 +284,6 @@ export function ControlContent(props: {
     `${appState.session.session_id}:${appState.session.modified_at}`;
   createEffect(
     on(sessionKey, () => {
-      props.onPopupOpenChange(false);
       setIsRenderingEnabled(false);
       setIsVectorizingEnabled(false);
       handleAnalysisEnabledChange(false);
@@ -347,15 +363,48 @@ export function ControlContent(props: {
         ]),
       ),
   );
+  const modelOptionIds = createMemo(() => {
+    const ids = new Set<string>(FONTCLIP_PRECISION_MODELS);
+    ids.add(draftModelId());
+    const saved = appState.session.algorithm.vectorizing?.model_id;
+    if (saved) ids.add(saved);
+    return Array.from(ids);
+  });
   const modelLabel = (id: string) => modelById().get(id)?.name ?? id;
   const modelIdFor = (mode: ProcessingRunMode) =>
     isVectorizingEnabled()
       ? draftModelId()
       : mode === 'fresh'
         ? DEFAULT_VECTORIZING_CONFIG.model_id
-        : (appState.session.algorithm.vectorizing?.model_id ??
-          DEFAULT_VECTORIZING_CONFIG.model_id);
+        : readSavedModelId();
+  const hasEnabledCustomAttribute = (
+    attributes: readonly AttributeAxisConfig[],
+  ) =>
+    attributes.some(
+      (item) => item.enabled && !BUILTIN_ATTRIBUTE_SET.has(item.id),
+    );
+  const needsModelFor = (mode: ProcessingRunMode) => {
+    if (mode === 'fresh') return true;
+    const status = appState.session.status.process_status;
+    if (
+      isRenderingEnabled() ||
+      isVectorizingEnabled() ||
+      status === 'empty' ||
+      status === 'rendered'
+    ) {
+      return true;
+    }
+    if (isAttributeReorderOnly()) return false;
+    if (!isAnalysisEnabled() && status !== 'vectorized') return false;
+    const attributes = isAnalysisEnabled()
+      ? draftAttributes()
+      : readSavedAttributes();
+    return hasEnabledCustomAttribute(attributes);
+  };
   const modelToDownload = createMemo(() => {
+    if (!isVectorizingEnabled() && !needsModelFor(primaryMode())) {
+      return undefined;
+    }
     const model = modelById().get(modelIdFor(primaryMode()));
     return model?.availability === 'not_downloaded' ? model : undefined;
   });
@@ -363,7 +412,10 @@ export function ControlContent(props: {
     !isRunCooldown() &&
     (mode === 'fresh' ||
       (Boolean(appState.session.session_id) && hasEnabledStages())) &&
-    modelById().get(modelIdFor(mode))?.availability === 'available';
+    !(
+      needsModelFor(mode) &&
+      modelById().get(modelIdFor(mode))?.availability === 'not_downloaded'
+    );
 
   const handleSubmit = (e: Event) => {
     e.preventDefault();
@@ -452,83 +504,92 @@ export function ControlContent(props: {
       class='flex h-full min-h-0 flex-1 flex-col'
     >
       <Show when={sessionKey()} keyed>
-        <ol
+        <ul
           role='list'
-          class='flex min-h-0 flex-1 flex-col justify-start overflow-y-scroll pt-3 pr-4 pl-3 contain-strict'
+          class='flex min-h-0 flex-1 flex-col justify-start overflow-y-scroll py-2 pr-4 pl-3 contain-strict'
         >
           <ControlPropertySection
             title={t.controlPanel.sections.render()}
             icon={ScanTextIcon}
             isEnabled={isRenderingEnabled()}
-            onEnabledChange={setIsRenderingEnabled}
+            onEnabledChange={handleRenderingEnabledChange}
             willRun={willRender()}
           >
-            <Select
-              onOpenChange={props.onPopupOpenChange}
-              name='rendering-font-set'
-              disabled={!isRenderingEnabled()}
-              options={FONT_SET_KEYS}
-              optionTextValue={fontSetLabel}
-              disallowEmptySelection
-              defaultValue={appState.session.algorithm.rendering.font_set}
-              itemComponent={(props) => (
-                <>
-                  <SelectItem item={props.item}>
-                    {fontSetLabel(props.item.rawValue)}
-                  </SelectItem>
-                  <Show when={props.item.rawValue === 'system_fonts'}>
-                    <div class='my-1 w-full border-t' />
-                  </Show>
-                </>
-              )}
-            >
-              <SelectHiddenSelect />
-              <SelectProperty label={t.controlPanel.fonts()}>
-                <SelectValue<FontSet> class='mr-2.5 min-w-0 flex-1 text-right'>
-                  {(state) => fontSetLabel(state.selectedOption())}
-                </SelectValue>
-              </SelectProperty>
-              <SelectContent />
-            </Select>
-            {/* Native group disabling keeps ToggleGroup's selection mounted and
-                  avoids its cached initial disabled state on re-enable. */}
-            <fieldset disabled={!isRenderingEnabled()} class='min-w-0'>
-              <WeightSelector
-                isMultiple
-                weights={[100, 200, 300, 400, 500, 600, 700, 800, 900]}
-                defaultValue={appState.session.algorithm.rendering.weights}
-                isCompact
-              />
-            </fieldset>
-            <TextField
-              disabled={!isRenderingEnabled()}
-              class='relative grid w-full items-center gap-1'
-            >
-              <TextFieldLabel
-                for='rendering-text'
-                class='absolute inset-y-0 left-0 flex items-center gap-1.5 font-medium data-disabled:opacity-50'
-              >
-                <TypeIcon class='mb-0.5 size-3.5' />
-                {t.controlPanel.text()}
-              </TextFieldLabel>
-              <TextFieldInput
-                type='text'
-                name='rendering-text'
-                id='rendering-text'
-                value={appState.session.algorithm.rendering.text || 'A'}
-                placeholder='A'
-                spellcheck='false'
-                class='h-8 pl-24 text-sm'
-              />
-            </TextField>
-            <NumberProperty
-              label={t.controlPanel.textSize()}
-              name='rendering-font-size'
-              disabled={!isRenderingEnabled()}
-              defaultValue={appState.session.algorithm.rendering.font_size}
-              step={1}
-              minValue={1}
-            />
+            <Show when={renderResetCount() + 1} keyed>
+              <li>
+                <Select
+                  name='rendering-font-set'
+                  disabled={!isRenderingEnabled()}
+                  options={FONT_SET_KEYS}
+                  optionTextValue={fontSetLabel}
+                  disallowEmptySelection
+                  defaultValue={appState.session.algorithm.rendering.font_set}
+                  itemComponent={(props) => (
+                    <>
+                      <SelectItem item={props.item}>
+                        {fontSetLabel(props.item.rawValue)}
+                      </SelectItem>
+                      <Show when={props.item.rawValue === 'system_fonts'}>
+                        <div class='my-1 w-full border-t' />
+                      </Show>
+                    </>
+                  )}
+                >
+                  <SelectHiddenSelect />
+                  <SelectProperty label={t.controlPanel.fonts()}>
+                    <SelectValue<FontSet> class='mr-2.5 min-w-0 flex-1 text-right'>
+                      {(state) => fontSetLabel(state.selectedOption())}
+                    </SelectValue>
+                  </SelectProperty>
+                  <SelectContent />
+                </Select>
+              </li>
+              <li>
+                {/* Native group disabling keeps ToggleGroup's selection mounted and
+                      avoids its cached initial disabled state on re-enable. */}
+                <fieldset disabled={!isRenderingEnabled()} class='min-w-0'>
+                  <WeightSelector
+                    isMultiple
+                    weights={[100, 200, 300, 400, 500, 600, 700, 800, 900]}
+                    defaultValue={appState.session.algorithm.rendering.weights}
+                    isCompact
+                  />
+                </fieldset>
+              </li>
+              <li>
+                <TextField
+                  disabled={!isRenderingEnabled()}
+                  class='relative grid w-full items-center gap-1'
+                >
+                  <TextFieldLabel
+                    for='rendering-text'
+                    class='absolute inset-y-0 left-0 flex items-center gap-1.5 font-medium data-disabled:opacity-50'
+                  >
+                    <TypeIcon class='mb-0.5 size-3.5' />
+                    {t.controlPanel.text()}
+                  </TextFieldLabel>
+                  <TextFieldInput
+                    type='text'
+                    name='rendering-text'
+                    id='rendering-text'
+                    value={appState.session.algorithm.rendering.text || 'A'}
+                    placeholder='A'
+                    spellcheck='false'
+                    class='h-8 pl-24 text-sm'
+                  />
+                </TextField>
+              </li>
+              <li>
+                <NumberProperty
+                  label={t.controlPanel.textSize()}
+                  name='rendering-font-size'
+                  disabled={!isRenderingEnabled()}
+                  defaultValue={appState.session.algorithm.rendering.font_size}
+                  step={1}
+                  minValue={1}
+                />
+              </li>
+            </Show>
           </ControlPropertySection>
 
           <ControlPropertySection
@@ -542,101 +603,105 @@ export function ControlContent(props: {
             onEnabledChange={handleVectorizingEnabledChange}
             willRun={willVectorize()}
           >
-            <Select
-              onOpenChange={props.onPopupOpenChange}
-              name='vectorizing-model-id'
-              disabled={!isVectorizingEnabled()}
-              options={FONTCLIP_PRECISION_MODELS}
-              optionTextValue={modelLabel}
-              disallowEmptySelection
-              value={draftModelId()}
-              onChange={(value) => {
-                if (value) setDraftModelId(value);
-              }}
-              itemComponent={(props) => {
-                const entry = () => modelById().get(props.item.rawValue);
-                return (
-                  <SelectItem item={props.item}>
-                    <div class='flex items-center justify-between gap-2'>
-                      <span class='truncate'>
-                        {modelLabel(props.item.rawValue)}
-                      </span>
-                      <Show
-                        when={
-                          entry()?.availability === 'not_downloaded' &&
-                          (entry()?.downloadSize ?? 0) > 0
-                        }
-                      >
-                        <span class='shrink-0 text-xs text-muted-foreground tabular-nums'>
-                          {(
-                            (entry()?.downloadSize ?? 0) / 1_000_000
-                          ).toLocaleString(locale(), {
-                            maximumFractionDigits: 0,
-                          })}{' '}
-                          MB
+            <li>
+              <Select
+                name='vectorizing-model-id'
+                disabled={!isVectorizingEnabled()}
+                options={modelOptionIds()}
+                optionTextValue={modelLabel}
+                disallowEmptySelection
+                value={draftModelId()}
+                onChange={(value) => {
+                  if (value) setDraftModelId(value);
+                }}
+                itemComponent={(props) => {
+                  const entry = () => modelById().get(props.item.rawValue);
+                  return (
+                    <SelectItem item={props.item}>
+                      <div class='flex items-center justify-between gap-2'>
+                        <span class='truncate'>
+                          {modelLabel(props.item.rawValue)}
                         </span>
-                      </Show>
-                    </div>
-                  </SelectItem>
-                );
-              }}
-            >
-              <SelectHiddenSelect />
-              <SelectProperty label={t.controlPanel.model()}>
-                <SelectValue<string> class='mr-2.5 min-w-0 flex-1 text-right'>
-                  {(state) => modelLabel(state.selectedOption())}
-                </SelectValue>
-              </SelectProperty>
-              <SelectContent />
-            </Select>
+                        <Show
+                          when={
+                            entry()?.availability === 'not_downloaded' &&
+                            (entry()?.downloadSize ?? 0) > 0
+                          }
+                        >
+                          <span class='shrink-0 text-xs text-muted-foreground tabular-nums'>
+                            {(
+                              (entry()?.downloadSize ?? 0) / 1_000_000
+                            ).toLocaleString(locale(), {
+                              maximumFractionDigits: 0,
+                            })}{' '}
+                            MB
+                          </span>
+                        </Show>
+                      </div>
+                    </SelectItem>
+                  );
+                }}
+              >
+                <SelectHiddenSelect />
+                <SelectProperty label={t.controlPanel.model()}>
+                  <SelectValue<string> class='mr-2.5 min-w-0 flex-1 text-right'>
+                    {(state) => modelLabel(state.selectedOption())}
+                  </SelectValue>
+                </SelectProperty>
+                <SelectContent />
+              </Select>
+            </li>
             <Show when={modelToDownload()}>
               {(model) => (
-                <Button
-                  type='button'
-                  variant='link'
-                  class='h-auto cursor-pointer justify-center px-0 py-1 text-xs'
-                  disabled={isDownloading()}
-                  onClick={() => {
-                    void download(model().id).catch((error) => {
-                      toast.error(
-                        t.controlPanel.modelDownloadFailed({
-                          error: String(error),
-                        }),
-                      );
-                    });
-                  }}
-                >
-                  <CircleArrowDownIcon aria-hidden='true' />
-                  {isDownloading()
-                    ? t.controlPanel.modelDownloading()
-                    : t.controlPanel.downloadModel({
-                        size: (model().downloadSize / 1_000_000).toLocaleString(
-                          locale(),
-                          {
+                <li>
+                  <Button
+                    type='button'
+                    variant='link'
+                    class='h-auto w-full cursor-pointer justify-center px-0 py-1 text-xs'
+                    disabled={isDownloading()}
+                    onClick={() => {
+                      void download(model().id).catch((error) => {
+                        toast.error(
+                          t.controlPanel.modelDownloadFailed({
+                            error: String(error),
+                          }),
+                        );
+                      });
+                    }}
+                  >
+                    <CircleArrowDownIcon aria-hidden='true' />
+                    {isDownloading()
+                      ? t.controlPanel.modelDownloading()
+                      : t.controlPanel.downloadModel({
+                          size: (
+                            model().downloadSize / 1_000_000
+                          ).toLocaleString(locale(), {
                             maximumFractionDigits: 1,
-                          },
-                        ),
-                      })}
-                </Button>
+                          }),
+                        })}
+                  </Button>
+                </li>
               )}
             </Show>
             <Show when={catalogWarning()}>
-              <div
-                class='flex items-center gap-1.5 text-xs text-muted-foreground'
-                title={catalogWarning() ?? undefined}
-              >
-                <CircleAlertIcon class='size-3.5 shrink-0' />
-                <span>{t.controlPanel.modelCatalogWarning()}</span>
-                <Button
-                  type='button'
-                  variant='link'
-                  class='h-auto shrink-0 p-0 text-xs'
-                  disabled={catalog.loading}
-                  onClick={() => void refetch()}
+              <li>
+                <div
+                  class='flex items-center gap-1.5 text-xs text-muted-foreground'
+                  title={catalogWarning() ?? undefined}
                 >
-                  {t.controlPanel.modelCatalogRetry()}
-                </Button>
-              </div>
+                  <CircleAlertIcon class='size-3.5 shrink-0' />
+                  <span>{t.controlPanel.modelCatalogWarning()}</span>
+                  <Button
+                    type='button'
+                    variant='link'
+                    class='h-auto shrink-0 p-0 text-xs'
+                    disabled={catalog.loading}
+                    onClick={() => void refetch()}
+                  >
+                    {t.controlPanel.modelCatalogRetry()}
+                  </Button>
+                </div>
+              </li>
             </Show>
           </ControlPropertySection>
 
@@ -647,112 +712,128 @@ export function ControlContent(props: {
             onEnabledChange={handleAnalysisEnabledChange}
             willRun={willAnalyze()}
           >
-            <AttributeList
-              attributes={draftAttributes()}
-              isDisabled={!isAnalysisEnabled()}
-              onChange={setDraftAttributes}
-            />
+            <li>
+              <AttributeList
+                attributes={draftAttributes()}
+                isDisabled={!isAnalysisEnabled()}
+                onChange={setDraftAttributes}
+              />
+            </li>
           </ControlPropertySection>
 
           <ControlPropertySection
             title={t.controlPanel.sections.cluster()}
-            icon={NetworkIcon}
+            icon={GitForkIcon}
+            iconClass='-rotate-90'
             isEnabled={isClusteringEnabled()}
             onEnabledChange={handleClusteringEnabledChange}
             willRun={willCluster()}
           >
-            <SwitchProperty
-              label={t.controlPanel.useAnalyzedAttributes()}
-              name='clustering-use-analyzed-attributes'
-              disabled={!isClusteringEnabled()}
-              checked={useAnalyzedAttributes()}
-              onChange={setUseAnalyzedAttributes}
-            />
-            <SwitchProperty
-              label={t.controlPanel.enableZScoring()}
-              name='clustering-enable-z-scoring'
-              class={useAnalyzedAttributes() ? undefined : 'hidden'}
-              defaultChecked={
-                appState.session.algorithm.clustering.enable_z_scoring ??
-                DEFAULT_CLUSTERING_CONFIG.enable_z_scoring
-              }
-            />
-            <Select
-              onOpenChange={props.onPopupOpenChange}
-              name='clustering-method'
-              disabled={!isClusteringEnabled()}
-              options={
-                Object.keys(CLUSTERING_METHOD_LABELS) as ClusteringMethod[]
-              }
-              optionTextValue={(method) => CLUSTERING_METHOD_LABELS[method]}
-              disallowEmptySelection
-              defaultValue={appState.session.algorithm.clustering.method}
-              itemComponent={(props) => (
-                <SelectItem item={props.item}>
-                  {CLUSTERING_METHOD_LABELS[props.item.rawValue]}
-                </SelectItem>
-              )}
-            >
-              <SelectHiddenSelect />
-              <SelectProperty label={t.controlPanel.linkageMethod()}>
-                <SelectValue<ClusteringMethod> class='mr-2.5 min-w-0 flex-1 text-right'>
-                  {(state) => CLUSTERING_METHOD_LABELS[state.selectedOption()]}
-                </SelectValue>
-              </SelectProperty>
-              <SelectContent />
-            </Select>
-            <SwitchProperty
-              label={t.controlPanel.preprocessPca()}
-              class={useAnalyzedAttributes() ? 'hidden' : undefined}
-              name='clustering-enable-preprocess-pca'
-              disabled={!isClusteringEnabled()}
-              checked={isPreprocessPcaEnabled()}
-              onChange={setIsPreprocessPcaEnabled}
-            />
-            <Show when={isPreprocessPcaEnabled()}>
-              <NumberProperty
-                label={t.controlPanel.preprocessDimensions()}
-                hidden={useAnalyzedAttributes()}
-                name='clustering-preprocessing-dimensions'
-                disabled={!isClusteringEnabled()}
-                defaultValue={
-                  appState.session.algorithm.clustering.preprocessing_dimensions
-                }
-                step={1}
-                minValue={1}
-                maxValue={512}
-              />
+            <Show when={clusterResetCount() + 1} keyed>
+              <li>
+                <SwitchProperty
+                  label={t.controlPanel.useAnalyzedAttributes()}
+                  name='clustering-use-analyzed-attributes'
+                  disabled={!isClusteringEnabled()}
+                  checked={useAnalyzedAttributes()}
+                  onChange={setUseAnalyzedAttributes}
+                />
+              </li>
+              <li class={useAnalyzedAttributes() ? undefined : 'hidden'}>
+                <SwitchProperty
+                  label={t.controlPanel.enableZScoring()}
+                  name='clustering-enable-z-scoring'
+                  disabled={!isClusteringEnabled()}
+                  checked={isZScoringEnabled()}
+                  onChange={setIsZScoringEnabled}
+                />
+              </li>
+              <li>
+                <Select
+                  name='clustering-method'
+                  disabled={!isClusteringEnabled()}
+                  options={
+                    Object.keys(CLUSTERING_METHOD_LABELS) as ClusteringMethod[]
+                  }
+                  optionTextValue={(method) => CLUSTERING_METHOD_LABELS[method]}
+                  disallowEmptySelection
+                  defaultValue={appState.session.algorithm.clustering.method}
+                  itemComponent={(props) => (
+                    <SelectItem item={props.item}>
+                      {CLUSTERING_METHOD_LABELS[props.item.rawValue]}
+                    </SelectItem>
+                  )}
+                >
+                  <SelectHiddenSelect />
+                  <SelectProperty label={t.controlPanel.linkageMethod()}>
+                    <SelectValue<ClusteringMethod> class='mr-2.5 min-w-0 flex-1 text-right'>
+                      {(state) =>
+                        CLUSTERING_METHOD_LABELS[state.selectedOption()]
+                      }
+                    </SelectValue>
+                  </SelectProperty>
+                  <SelectContent />
+                </Select>
+              </li>
+              <li class={useAnalyzedAttributes() ? 'hidden' : undefined}>
+                <SwitchProperty
+                  label={t.controlPanel.preprocessPca()}
+                  name='clustering-enable-preprocess-pca'
+                  disabled={!isClusteringEnabled()}
+                  checked={isPreprocessPcaEnabled()}
+                  onChange={setIsPreprocessPcaEnabled}
+                />
+              </li>
+              <Show when={isPreprocessPcaEnabled()}>
+                <li class={useAnalyzedAttributes() ? 'hidden' : undefined}>
+                  <NumberProperty
+                    label={t.controlPanel.preprocessDimensions()}
+                    name='clustering-preprocessing-dimensions'
+                    disabled={!isClusteringEnabled()}
+                    defaultValue={
+                      appState.session.algorithm.clustering
+                        .preprocessing_dimensions
+                    }
+                    step={1}
+                    minValue={1}
+                    maxValue={512}
+                  />
+                </li>
+              </Show>
+              <li>
+                <NumberProperty
+                  label={t.controlPanel.groupingThreshold()}
+                  name='clustering-distance-threshold'
+                  disabled={!isClusteringEnabled()}
+                  defaultValue={
+                    appState.session.algorithm.clustering.distance_threshold
+                  }
+                  step={0.01}
+                  minValue={0}
+                />
+              </li>
+              <li>
+                <NumberProperty
+                  label={t.controlPanel.targetClusters()}
+                  name='clustering-target-cluster-count'
+                  disabled={!isClusteringEnabled()}
+                  defaultValue={
+                    appState.session.algorithm.clustering.target_cluster_count
+                  }
+                  step={1}
+                  minValue={0}
+                />
+              </li>
             </Show>
-            <NumberProperty
-              label={t.controlPanel.groupingThreshold()}
-              name='clustering-distance-threshold'
-              disabled={!isClusteringEnabled()}
-              defaultValue={
-                appState.session.algorithm.clustering.distance_threshold
-              }
-              step={0.01}
-              minValue={0}
-            />
-            <NumberProperty
-              label={t.controlPanel.targetClusters()}
-              name='clustering-target-cluster-count'
-              disabled={!isClusteringEnabled()}
-              defaultValue={
-                appState.session.algorithm.clustering.target_cluster_count
-              }
-              step={1}
-              minValue={0}
-            />
             {/*
                 Attribute Equalizer is temporarily hidden.
                 <EmphasisControls />
               */}
           </ControlPropertySection>
-        </ol>
+        </ul>
       </Show>
 
       <GenerateButton
-        onOpenChange={props.onPopupOpenChange}
         canRun={canRun}
         hasEnabledStages={hasEnabledStages()}
         primaryMode={primaryMode()}
