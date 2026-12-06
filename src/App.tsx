@@ -24,9 +24,7 @@ function App() {
       <div class='relative flex h-full min-h-0'>
         <GraphPanel
           showHud={isInterfaceVisible()}
-          controlAction={(onBackdropWheel) => (
-            <ControlDrawer onBackdropWheel={onBackdropWheel} />
-          )}
+          controlAction={<ControlDrawer />}
         />
       </div>
     </>

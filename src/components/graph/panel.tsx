@@ -9,7 +9,7 @@ import { GraphUtilityControls } from './utility-controls';
 
 interface GraphPanelProps {
   showHud: boolean;
-  controlAction: (onBackdropWheel: (event: WheelEvent) => void) => JSX.Element;
+  controlAction: JSX.Element;
 }
 
 export function GraphPanel(props: GraphPanelProps) {

@@ -75,7 +75,7 @@ export function useFontList(props: {
   isVisible: Accessor<boolean>;
 }) {
   const bounds = createMemo(() => ({
-    x: 0,
+    x: 16,
     y: 40,
     width: Math.min(400, Math.max(0, props.size().width * 0.45)),
     height: Math.max(0, props.size().height - 48),

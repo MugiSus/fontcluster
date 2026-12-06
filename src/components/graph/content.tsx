@@ -19,7 +19,7 @@ interface GraphContentProps {
   applySelectedFont?: ((item: FontItem) => Promise<void>) | undefined;
   renderFontPreview?: RenderFontPreview | undefined;
   showHud: boolean;
-  controlAction?: (onBackdropWheel: (event: WheelEvent) => void) => JSX.Element;
+  controlAction?: JSX.Element;
   /** Host-specific actions; the shared graph does not import desktop APIs. */
   utilityControls?: JSX.Element;
 }
@@ -67,9 +67,7 @@ export function GraphContent(props: GraphContentProps) {
       <div data-tauri-drag-region class='absolute inset-x-0 top-0 z-10 h-10' />
       <Show when={props.showHud}>
         <GraphControls
-          controlAction={props.controlAction?.((event) =>
-            viewportControls()?.handleWheel(event),
-          )}
+          controlAction={props.controlAction}
           utilityControls={props.utilityControls}
           toolMode={toolMode()}
           showImages={showImages()}

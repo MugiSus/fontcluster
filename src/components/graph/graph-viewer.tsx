@@ -43,7 +43,6 @@ import { useGraphViewport } from './use-graph-viewport';
 const POINTER_DRAG_THRESHOLD_PX = 4;
 
 export interface ViewportControls {
-  handleWheel: (event: WheelEvent) => void;
   zoomIn: () => void;
   zoomOut: () => void;
   resetView: () => void;
@@ -312,7 +311,6 @@ export function GraphViewer(props: GraphViewerProps) {
 
   onMount(() => {
     props.onViewportControlsChange?.({
-      handleWheel: viewport.handleWheel,
       zoomIn: () => viewport.handleZoomIn(getZoomFocus()),
       zoomOut: () => viewport.handleZoomOut(getZoomFocus()),
       resetView: viewport.handleReset,
