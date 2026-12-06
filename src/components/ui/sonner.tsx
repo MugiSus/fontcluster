@@ -25,14 +25,25 @@ const Toaster: Component<ToasterProps> = (props) => {
         '--normal-border': 'hsl(var(--border))',
       }}
       toastOptions={{
+        // solid-sonner injects unlayered styles for [data-button] and [data-cancel],
+        // which outrank Tailwind v4 @layer utilities; inline styles bind them to theme tokens.
+        actionButtonStyle: {
+          background: 'transparent',
+          color: 'hsl(var(--foreground))',
+          border: '1px solid hsl(var(--border))',
+        },
+        cancelButtonStyle: {
+          background: 'hsl(var(--muted))',
+          color: 'hsl(var(--muted-foreground))',
+        },
         classes: {
           toast:
             'group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg',
-          description: 'group-[.toast]:text-muted-foreground',
+          description: 'group-[.toast]:text-muted-foreground!',
           actionButton:
-            'group-[.toast]:bg-primary group-[.toast]:text-primary-foreground',
+            'group-[.toast]:border! group-[.toast]:border-border! group-[.toast]:bg-transparent! group-[.toast]:text-foreground! group-[.toast]:hover:bg-accent!',
           cancelButton:
-            'group-[.toast]:bg-muted group-[.toast]:text-muted-foreground',
+            'group-[.toast]:bg-muted! group-[.toast]:text-muted-foreground!',
         },
       }}
       {...props}

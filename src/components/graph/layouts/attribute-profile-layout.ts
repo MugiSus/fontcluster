@@ -2,20 +2,29 @@ import { max } from 'd3-array';
 import { scaleLinear } from 'd3-scale';
 import {
   attributeProfiles,
-  PROFILE_ATTRIBUTES,
+  resolveProfileAttributes,
 } from '@/lib/attribute-profiles';
 import type { FontItemRecord } from '@/types/font';
+import type { AttributeAxisConfig } from '@/types/session';
 
 const PROFILE_WIDTH = 1200;
+const MAX_AXIS_STEP = 140;
 const PLOT_HEIGHT = 480;
-export const PROFILE_AXIS_STEP =
-  PROFILE_WIDTH / Math.max(1, PROFILE_ATTRIBUTES.length - 1);
-export const profileX = (axis: number) => axis * PROFILE_AXIS_STEP;
+
 export const profilePointKey = (fontKey: string, axis: number) =>
   `${axis}:${fontKey}`;
 
-export function createAttributeProfileLayout(fonts: FontItemRecord) {
-  const rows = attributeProfiles(fonts);
+export function createAttributeProfileLayout(
+  fonts: FontItemRecord,
+  configuredAttributes?: readonly AttributeAxisConfig[],
+) {
+  const attributes = resolveProfileAttributes(configuredAttributes);
+  const axisStep =
+    attributes.length > 1
+      ? Math.min(MAX_AXIS_STEP, PROFILE_WIDTH / (attributes.length - 1))
+      : 0;
+  const width = attributes.length > 1 ? axisStep * (attributes.length - 1) : 0;
+  const rows = attributeProfiles(fonts, attributes);
   const limit = Math.max(1, max(rows, (row) => max(row.values, Math.abs)) ?? 0);
   const profileY = scaleLinear()
     .domain([-limit, limit])
@@ -31,7 +40,9 @@ export function createAttributeProfileLayout(fonts: FontItemRecord) {
   });
   return {
     mode: 'attribute-profile' as const,
-    width: PROFILE_WIDTH,
+    attributes,
+    axisStep,
+    width,
     height: PLOT_HEIGHT,
     positiveThresholdY: profileY(1),
     negativeThresholdY: profileY(-1),
@@ -43,3 +54,6 @@ export function createAttributeProfileLayout(fonts: FontItemRecord) {
 export type AttributeProfileLayout = ReturnType<
   typeof createAttributeProfileLayout
 >;
+
+export const profileAxisX = (layout: AttributeProfileLayout, axis: number) =>
+  axis * layout.axisStep;

@@ -8,11 +8,7 @@ import {
   type OrthographicCamera,
   ShaderMaterial,
 } from 'three';
-import { PROFILE_ATTRIBUTES } from '@/lib/attribute-profiles';
-import {
-  PROFILE_AXIS_STEP,
-  type AttributeProfileLayout,
-} from '@/components/graph/layouts/attribute-profile-layout';
+import { type AttributeProfileLayout } from '@/components/graph/layouts/attribute-profile-layout';
 import {
   getClusterColor,
   type GraphOutputColorSpace,
@@ -25,6 +21,8 @@ import type { GraphPointData } from '@/components/graph/types';
 
 const STRIP_CELLS = 4;
 const SPANS_PER_BATCH = 4;
+const UNSELECTED_OPACITY = 0.4;
+const DIMMED_OPACITY = 0.15;
 
 function createCurveStrip() {
   const geometry = new InstancedBufferGeometry();
@@ -57,9 +55,9 @@ export function createAttributeProfileLayer(props: {
   const material = new ShaderMaterial({
     defines: { STRIP_CELLS: STRIP_CELLS.toFixed(1) },
     uniforms: {
-      spanWidth: { value: PROFILE_AXIS_STEP },
+      spanWidth: { value: 1 },
       lineWidth: { value: 1 },
-      opacity: { value: 0.21 },
+      opacity: { value: UNSELECTED_OPACITY },
       unitsPerPixel: { value: 1 },
     },
     vertexShader: profileVertexShader,
@@ -71,10 +69,12 @@ export function createAttributeProfileLayer(props: {
   createEffect(() => {
     const layout = props.layout();
     if (!layout) return;
+    const spanCount = Math.max(0, layout.attributes.length - 1);
+    const axisStep = layout.axisStep;
+    material.uniforms['spanWidth']!.value = axisStep || 1;
     const keys = props.filteredKeys();
     const rows = Array.from(layout.profiles).filter(([key]) => keys.has(key));
-    if (rows.length) {
-      const spanCount = PROFILE_ATTRIBUTES.length - 1;
+    if (rows.length && spanCount > 0) {
       const colors = new Float32Array(rows.length * 3);
       rows.forEach(([key], row) => {
         getClusterColor({
@@ -92,7 +92,7 @@ export function createAttributeProfileLayer(props: {
           for (let i = 0; i < count; i++) {
             const axis = first + i;
             const offset = (row * count + i) * 3;
-            spans[offset] = axis * PROFILE_AXIS_STEP;
+            spans[offset] = axis * axisStep;
             spans[offset + 1] = heights[axis]!;
             spans[offset + 2] = heights[axis + 1]! - heights[axis]!;
           }
@@ -104,8 +104,8 @@ export function createAttributeProfileLayer(props: {
           new InstancedBufferAttribute(colors, 3, false, count),
         );
         const curves = new Mesh(geometry, material);
-        const left = first * PROFILE_AXIS_STEP;
-        const right = (first + count) * PROFILE_AXIS_STEP;
+        const left = first * axisStep;
+        const right = (first + count) * axisStep;
         curves.frustumCulled = false;
         curves.renderOrder = -0.5;
         const camera = props.camera;
@@ -128,7 +128,10 @@ export function createAttributeProfileLayer(props: {
   createEffect(() => {
     const layout = props.layout();
     if (!layout) return;
-    const count = PROFILE_ATTRIBUTES.length - 1;
+    const count = Math.max(0, layout.attributes.length - 1);
+    const axisStep = layout.axisStep;
+    highlightMaterial.uniforms['spanWidth']!.value = axisStep || 1;
+    if (count === 0) return;
     const geometry = createCurveStrip();
     const spans = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
     const color = new InstancedBufferAttribute(
@@ -149,11 +152,14 @@ export function createAttributeProfileLayer(props: {
       const heights =
         key && props.filteredKeys().has(key) && layout.profiles.get(key);
       highlight.visible = !!heights;
+      material.uniforms['opacity']!.value = heights
+        ? DIMMED_OPACITY
+        : UNSELECTED_OPACITY;
       if (heights) {
         for (let i = 0; i < count; i++) {
           spans.setXYZ(
             i,
-            i * PROFILE_AXIS_STEP,
+            i * axisStep,
             heights[i]!,
             heights[i + 1]! - heights[i]!,
           );

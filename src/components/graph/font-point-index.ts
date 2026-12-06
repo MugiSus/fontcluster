@@ -2,7 +2,10 @@ import { createMemo, createRoot } from 'solid-js';
 import { quadtree, type Quadtree } from 'd3-quadtree';
 import { appState } from '@/store';
 import { getClusterColorAngle } from '@/lib/cluster-colors';
-import { profilePointKey, profileX } from './layouts/attribute-profile-layout';
+import {
+  profileAxisX,
+  profilePointKey,
+} from './layouts/attribute-profile-layout';
 import { activeGraphLayout } from './layouts/active-graph-layout';
 import { collectVisibleCartesianImageKeys } from './cartesian-image-visibility';
 import { collectVisibleRadialImageKeys } from './radial-image-visibility';
@@ -42,7 +45,7 @@ const fontPointIndex = createRoot(() => {
               key: profilePointKey(key, axis),
               item,
               colorAngle,
-              x: profileX(axis),
+              x: profileAxisX(layout, axis),
               y,
             }))
           : [];

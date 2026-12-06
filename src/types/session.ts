@@ -9,7 +9,10 @@ export type ClusteringMethod =
   | 'centroid'
   | 'median';
 
+export type ClusteringSource = 'raw_vector' | 'analyzed_attributes';
+
 export interface ClusteringOptions {
+  source?: ClusteringSource;
   method: ClusteringMethod;
   // snake_case to mirror the backend's serde field name verbatim.
   // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -56,17 +59,30 @@ export interface RenderingOptions {
   font_size: number;
 }
 
-export interface AnalysisOptions {
+export interface VectorizingOptions {
   model_id: string;
+}
+
+export interface AttributeAxisConfig {
+  id: string;
+  // Mirrors backend serde field name verbatim.
+  // eslint-disable-next-line @typescript-eslint/naming-convention
+  enabled: boolean;
+}
+
+export interface AnalysisOptions {
+  attributes: AttributeAxisConfig[];
 }
 
 export interface AlgorithmConfig {
   rendering: RenderingOptions;
-  analysis: AnalysisOptions;
+  vectorizing?: VectorizingOptions;
+  analysis?: AnalysisOptions;
   clustering: ClusteringOptions;
 }
 
-export type ProcessStatus = 'empty' | 'rendered' | 'analyzed' | 'clustered';
+export type ProcessStatus =
+  'empty' | 'rendered' | 'vectorized' | 'analyzed' | 'clustered';
 
 export interface ClusterStat {
   size: number;
@@ -128,6 +144,7 @@ export interface SessionProgressSection {
 
 export interface SessionProgress {
   rendering: SessionProgressSection;
+  vectorizing?: SessionProgressSection;
   analysis: SessionProgressSection;
   clustering: SessionProgressSection;
 }

@@ -11,11 +11,11 @@
 use crate::commands::progress::progress_events;
 use crate::config::{
     AlgorithmConfig, AnalysisConfig, ClusteringConfig, FontSet, ProcessStatus, ProgressStage,
-    RenderingConfig,
+    RenderingConfig, VectorizingConfig,
 };
 use crate::core::{
-    clusterer, resolve_model, Analyzer, AppState, Discoverer, EventSink, GoogleFontsDownloader,
-    RunningJob, SampleRenderer, StdoutEventSink,
+    attribute_analyzer, clusterer, resolve_model, Analyzer, AppState, Discoverer, EventSink,
+    GoogleFontsDownloader, RunningJob, SampleRenderer, StdoutEventSink,
 };
 use crate::error::{AppError, Result};
 use serde::{Deserialize, Serialize};
@@ -71,7 +71,11 @@ pub enum RunMode {
 pub struct AlgorithmConfigPatch {
     /// Rendering configuration; required when a new session is created.
     pub rendering: Option<RenderingConfig>,
-    /// Analysis configuration; required when a new session is created.
+    /// Vision vectorization configuration; defaults when omitted.
+    #[serde(default)]
+    pub vectorizing: Option<VectorizingConfig>,
+    /// Attribute analysis configuration; defaults when omitted.
+    #[serde(default)]
     pub analysis: Option<AnalysisConfig>,
     /// Clustering configuration; required when a new session is created.
     pub clustering: Option<ClusteringConfig>,
@@ -250,10 +254,11 @@ struct WorkerEventMessage {
 /// Stages before the resume point are omitted so their already-complete
 /// progress bars stay full while the downstream ones are cleared.
 fn stages_to_reset(status: &ProcessStatus) -> &'static [ProgressStage] {
-    use ProgressStage::{Analysis, Clustering, Rendering};
+    use ProgressStage::{Analysis, Clustering, Rendering, Vectorizing};
     match status {
-        ProcessStatus::Empty => &[Rendering, Analysis, Clustering],
-        ProcessStatus::Rendered => &[Analysis, Clustering],
+        ProcessStatus::Empty => &[Rendering, Vectorizing, Analysis, Clustering],
+        ProcessStatus::Rendered => &[Vectorizing, Analysis, Clustering],
+        ProcessStatus::Vectorized => &[Analysis, Clustering],
         ProcessStatus::Analyzed => &[Clustering],
         ProcessStatus::Clustered => &[],
     }
@@ -359,16 +364,15 @@ pub async fn run_jobs_pipeline(
                 .algorithm
                 .rendering
                 .ok_or_else(|| AppError::Processing("Missing rendering config".into()))?;
-            let analysis = request
-                .algorithm
-                .analysis
-                .ok_or_else(|| AppError::Processing("Missing analysis config".into()))?;
+            let vectorizing = request.algorithm.vectorizing.unwrap_or_default();
+            let analysis = request.algorithm.analysis.unwrap_or_default();
             let clustering = request
                 .algorithm
                 .clustering
                 .ok_or_else(|| AppError::Processing("Missing clustering config".into()))?;
             state.initialize_session(AlgorithmConfig {
                 rendering,
+                vectorizing,
                 analysis,
                 clustering,
             })?
@@ -376,13 +380,20 @@ pub async fn run_jobs_pipeline(
     };
     events.emit_string("session_started", id.clone())?;
 
-    let (model_id, resume_status, clustering_needs_model) = {
+    let (model_id, resume_status, analysis_needs_text_encoder, clustering_needs_model) = {
         let guard = state.current_session.lock().unwrap();
         let session = guard.as_ref().unwrap();
         (
-            session.algorithm.analysis.model_id.clone(),
+            session.algorithm.vectorizing.model_id.clone(),
             session.status.process_status,
-            session.algorithm.clustering.enable_preprocess_pca
+            session
+                .algorithm
+                .analysis
+                .attributes
+                .iter()
+                .any(|attr| attr.enabled && !crate::core::fontclip_attributes::is_builtin(&attr.id)),
+            session.algorithm.clustering.source == crate::config::ClusteringSource::RawVector
+                && session.algorithm.clustering.enable_preprocess_pca
                 && session.algorithm.clustering.enable_attribute_emphasis
                 && session
                     .algorithm
@@ -453,7 +464,7 @@ pub async fn run_jobs_pipeline(
         events.emit_string("font_rendering_complete", id.clone())?;
     }
 
-    // Step 1: Prepare the model only after rendering reaches analysis.
+    // Step 1: Prepare the model only when vectorization or emphasis clustering needs it.
     let status = {
         let guard = state.current_session.lock().unwrap();
         guard.as_ref().unwrap().status.process_status
@@ -462,12 +473,13 @@ pub async fn run_jobs_pipeline(
         if state.is_cancelled.load(Ordering::Relaxed) {
             return Ok("Cancelled".into());
         }
-        println!("📐 Starting analysis...");
-        events.emit_unit("analysis_start")?;
+        println!("📐 Starting vectorization...");
+        events.emit_unit("vectorizing_start")?;
     }
 
     let model_bundle = if status == ProcessStatus::Rendered
-        || (status == ProcessStatus::Analyzed && clustering_needs_model)
+        || (status <= ProcessStatus::Vectorized && analysis_needs_text_encoder)
+        || (status <= ProcessStatus::Analyzed && clustering_needs_model)
     {
         let model_resolve_id = model_id.clone();
         Some(
@@ -486,7 +498,7 @@ pub async fn run_jobs_pipeline(
             return Ok("Cancelled".into());
         }
         let model = model_bundle.as_ref().ok_or_else(|| {
-            AppError::Processing("Analysis requires a validated model bundle".into())
+            AppError::Processing("Vectorization requires a validated model bundle".into())
         })?;
         let analyzer = Analyzer::new(model)?;
         analyzer.analyze_all(&events, state).await?;
@@ -494,10 +506,29 @@ pub async fn run_jobs_pipeline(
         if state.is_cancelled.load(Ordering::Relaxed) {
             return Ok("Cancelled".into());
         }
+        events.emit_string("vectorizing_complete", id.clone())?;
+    }
+
+    // Step 2: Attribute analysis (projects existing vector.bin embeddings)
+    let status = {
+        let guard = state.current_session.lock().unwrap();
+        guard.as_ref().unwrap().status.process_status
+    };
+    if status == ProcessStatus::Vectorized {
+        if state.is_cancelled.load(Ordering::Relaxed) {
+            return Ok("Cancelled".into());
+        }
+        println!("📊 Starting attribute analysis...");
+        events.emit_unit("analysis_start")?;
+        attribute_analyzer::analyze_attributes(&events, state, model_bundle.as_ref()).await?;
+
+        if state.is_cancelled.load(Ordering::Relaxed) {
+            return Ok("Cancelled".into());
+        }
         events.emit_string("analysis_complete", id.clone())?;
     }
 
-    // Step 2: Clustering
+    // Step 3: Clustering
     let status = {
         let guard = state.current_session.lock().unwrap();
         guard.as_ref().unwrap().status.process_status

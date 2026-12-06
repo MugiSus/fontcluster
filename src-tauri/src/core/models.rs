@@ -31,8 +31,10 @@ const MODEL_API_VERSION: u32 = 1;
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 /// Bounds how long remote metadata may suppress another GitHub request.
 const REMOTE_CATALOG_CACHE_TTL: Duration = Duration::from_secs(5 * 60);
-/// The complete and exclusive asset set accepted for one model release.
+/// The core assets required for every model release.
 const REQUIRED_ASSETS: [&str; 3] = ["model.json", "model.onnx", "attribute_directions.json"];
+/// Optional paired assets enabling freeform text prompt encoding.
+const OPTIONAL_TEXT_ASSETS: [&str; 2] = ["text_model.onnx", "tokenizer.json"];
 /// Attribute names whose directions must all be present in a compatible bundle.
 const EMPHASIS_ATTRIBUTES: [&str; 37] = [
     "angular",
@@ -102,6 +104,19 @@ struct ModelChecksums {
     model_sha256: String,
     /// Lowercase or uppercase hexadecimal digest for `attribute_directions.json`.
     attribute_directions_sha256: String,
+    /// Optional SHA-256 digest for `text_model.onnx` (paired with `tokenizer_sha256`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    text_model_sha256: Option<String>,
+    /// Optional SHA-256 digest for `tokenizer.json` (paired with `text_model_sha256`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tokenizer_sha256: Option<String>,
+}
+
+impl ModelManifest {
+    /// True when this manifest declares both text encoder assets.
+    pub fn has_text_encoder(&self) -> bool {
+        self.checksums.text_model_sha256.is_some() && self.checksums.tokenizer_sha256.is_some()
+    }
 }
 
 /// A validated model directory ready for inference and attribute emphasis.
@@ -111,10 +126,27 @@ struct ModelChecksums {
 /// bundle once per pipeline stage.
 #[derive(Debug, Clone)]
 pub struct ModelBundle {
-    /// Installation directory containing the three required bundle assets.
+    /// Installation directory containing the validated bundle assets.
     pub directory: PathBuf,
     /// Parsed and validated manifest associated with `directory`.
     pub manifest: ModelManifest,
+}
+
+impl ModelBundle {
+    /// True when this validated bundle includes `text_model.onnx` and `tokenizer.json`.
+    pub fn has_text_encoder(&self) -> bool {
+        self.manifest.has_text_encoder()
+    }
+
+    /// Returns `(text_model_path, tokenizer_path)` when text encoding is available.
+    pub fn text_encoder_paths(&self) -> Option<(PathBuf, PathBuf)> {
+        self.has_text_encoder().then(|| {
+            (
+                self.directory.join("text_model.onnx"),
+                self.directory.join("tokenizer.json"),
+            )
+        })
+    }
 }
 
 /// Whether a catalog entry can be used without a download.
@@ -137,10 +169,12 @@ pub struct ModelCatalogEntry {
     pub name: String,
     /// Optional parameter count from the release manifest.
     pub parameter_count: Option<u64>,
-    /// Sum of the three release asset sizes, or zero for local-only entries.
+    /// Sum of the bundle release asset sizes, or zero for local-only entries.
     pub download_size: u64,
     /// Local availability at the time the catalog was assembled.
     pub availability: ModelAvailability,
+    /// Whether this model bundle includes the CLIP text encoder for custom prompts.
+    pub has_text_encoder: bool,
 }
 
 /// Catalog lookup remains useful offline: installed entries are returned
@@ -225,6 +259,7 @@ static REMOTE_CATALOG_CACHE: OnceLock<Mutex<Option<CachedRemoteCatalog>>> = Once
 pub fn list_models() -> ModelCatalogResponse {
     let mut entries = BTreeMap::new();
     for manifest in discover_local_models() {
+        let has_text_encoder = manifest.has_text_encoder();
         entries.insert(
             manifest.id.clone(),
             ModelCatalogEntry {
@@ -233,6 +268,7 @@ pub fn list_models() -> ModelCatalogResponse {
                 parameter_count: manifest.parameter_count,
                 download_size: 0,
                 availability: ModelAvailability::Available,
+                has_text_encoder,
             },
         );
     }
@@ -307,9 +343,10 @@ fn fetch_remote_model_catalog() -> Result<(Vec<ModelCatalogEntry>, Option<String
         .filter(|release| !release.draft && !release.prerelease)
     {
         let model_id = release.tag_name.clone();
-        if validate_model_id(&model_id).is_err() || required_release_assets(&release).is_err() {
+        let Ok(assets) = release_assets(&release) else {
             continue;
-        }
+        };
+        let has_release_text_encoder = assets.len() > REQUIRED_ASSETS.len();
         let manifest = match fetch_release_manifest(&client, &release, &model_id) {
             Ok(manifest) => Some(manifest),
             Err(error @ AppError::Network(_)) => {
@@ -321,20 +358,20 @@ fn fetch_remote_model_catalog() -> Result<(Vec<ModelCatalogEntry>, Option<String
                 continue;
             }
         };
-        let download_size = release
-            .assets
-            .iter()
-            .filter(|asset| REQUIRED_ASSETS.contains(&asset.name.as_str()))
-            .map(|asset| asset.size)
-            .sum();
-        let (name, parameter_count) = match manifest {
-            Some(manifest) => (manifest.name, manifest.parameter_count),
+        let download_size = assets.iter().map(|asset| asset.size).sum();
+        let (name, parameter_count, has_text_encoder) = match manifest {
+            Some(manifest) => (
+                manifest.name.clone(),
+                manifest.parameter_count,
+                manifest.has_text_encoder(),
+            ),
             None => (
                 release
                     .name
                     .filter(|name| !name.trim().is_empty())
                     .unwrap_or_else(|| model_id.clone()),
                 None,
+                has_release_text_encoder,
             ),
         };
         models.push(ModelCatalogEntry {
@@ -343,6 +380,7 @@ fn fetch_remote_model_catalog() -> Result<(Vec<ModelCatalogEntry>, Option<String
             parameter_count,
             download_size,
             availability: ModelAvailability::NotDownloaded,
+            has_text_encoder,
         });
     }
     Ok((models, (!warnings.is_empty()).then(|| warnings.join("; "))))
@@ -419,7 +457,7 @@ pub fn ensure_model(model_id: &str, events: &impl EventSink) -> Result<ModelBund
             "Model '{model_id}' has no compatible published release"
         )));
     }
-    let assets = required_release_assets(&release)?;
+    let assets = release_assets(&release)?;
     fetch_release_manifest(&client, &release, model_id)?;
     let total_bytes = assets.iter().map(|asset| asset.size).sum::<u64>();
     events.emit_value(
@@ -589,18 +627,35 @@ fn fetch_release_manifest(
     }
     let manifest: ModelManifest = serde_json::from_slice(&bytes)?;
     validate_manifest(&manifest, expected_id)?;
-    for (asset_name, manifest_digest) in [
+    let mut expected_pairs: Vec<(&str, &str)> = vec![
         ("model.onnx", &manifest.checksums.model_sha256),
         (
             "attribute_directions.json",
             &manifest.checksums.attribute_directions_sha256,
         ),
-    ] {
+    ];
+    let release_has_text = OPTIONAL_TEXT_ASSETS
+        .iter()
+        .all(|name| release.assets.iter().any(|asset| asset.name == *name));
+    if manifest.has_text_encoder() != release_has_text {
+        return Err(AppError::Processing(format!(
+            "Text encoder assets in model.json do not match release '{}'",
+            release.tag_name
+        )));
+    }
+    if let (Some(text_digest), Some(tokenizer_digest)) = (
+        manifest.checksums.text_model_sha256.as_deref(),
+        manifest.checksums.tokenizer_sha256.as_deref(),
+    ) {
+        expected_pairs.push(("text_model.onnx", text_digest));
+        expected_pairs.push(("tokenizer.json", tokenizer_digest));
+    }
+    for (asset_name, manifest_digest) in expected_pairs {
         let asset = release
             .assets
             .iter()
             .find(|asset| asset.name == asset_name)
-            .expect("required release assets were checked before reading model.json");
+            .expect("release assets were validated before reading model.json");
         if !manifest_digest.eq_ignore_ascii_case(parse_sha256(asset)?) {
             return Err(AppError::Processing(format!(
                 "Checksum for {asset_name} in model.json does not match release '{}'",
@@ -611,21 +666,27 @@ fn fetch_release_manifest(
     Ok(manifest)
 }
 
-/// Returns the three assets of a release after validating its exact shape.
+/// Returns the accepted assets of a release after validating its exact shape.
 ///
-/// Extra assets are rejected as well as missing ones, and every accepted asset
-/// must have a nonzero size and a syntactically valid GitHub SHA-256 digest.
-/// The returned order follows [`REQUIRED_ASSETS`] and is therefore stable for
-/// progress accounting and installation.
-fn required_release_assets(release: &GithubRelease) -> Result<Vec<&GithubReleaseAsset>> {
-    if release.assets.len() != REQUIRED_ASSETS.len() {
+/// Releases must contain either the 3 core vision assets or those 3 plus the 2
+/// optional text encoder assets (`text_model.onnx`, `tokenizer.json`). Extra or
+/// half-present assets are rejected. Every accepted asset must have a nonzero
+/// size and a valid GitHub SHA-256 digest.
+fn release_assets(release: &GithubRelease) -> Result<Vec<&GithubReleaseAsset>> {
+    let has_text_assets = release.assets.len() == REQUIRED_ASSETS.len() + OPTIONAL_TEXT_ASSETS.len();
+    if release.assets.len() != REQUIRED_ASSETS.len() && !has_text_assets {
         return Err(AppError::Processing(format!(
-            "Model release '{}' must contain exactly {} assets",
+            "Model release '{}' must contain {} or {} assets",
             release.tag_name,
-            REQUIRED_ASSETS.len()
+            REQUIRED_ASSETS.len(),
+            REQUIRED_ASSETS.len() + OPTIONAL_TEXT_ASSETS.len()
         )));
     }
-    REQUIRED_ASSETS
+    let mut expected_names: Vec<&str> = REQUIRED_ASSETS.to_vec();
+    if has_text_assets {
+        expected_names.extend_from_slice(&OPTIONAL_TEXT_ASSETS);
+    }
+    expected_names
         .iter()
         .map(|name| {
             let asset = release
@@ -762,7 +823,7 @@ fn parse_sha256(asset: &GithubReleaseAsset) -> Result<&str> {
 /// attribute emphasis consumes files from Application Support.
 fn load_model_bundle(directory: &Path, expected_id: &str) -> Result<ModelBundle> {
     let bundle = validate_model_bundle_structure(directory, expected_id)?;
-    for (path, expected_digest) in [
+    let mut payloads: Vec<(PathBuf, &str)> = vec![
         (
             bundle.directory.join("model.onnx"),
             &bundle.manifest.checksums.model_sha256,
@@ -771,7 +832,15 @@ fn load_model_bundle(directory: &Path, expected_id: &str) -> Result<ModelBundle>
             bundle.directory.join("attribute_directions.json"),
             &bundle.manifest.checksums.attribute_directions_sha256,
         ),
-    ] {
+    ];
+    if let (Some(text_digest), Some(tokenizer_digest)) = (
+        bundle.manifest.checksums.text_model_sha256.as_deref(),
+        bundle.manifest.checksums.tokenizer_sha256.as_deref(),
+    ) {
+        payloads.push((bundle.directory.join("text_model.onnx"), text_digest));
+        payloads.push((bundle.directory.join("tokenizer.json"), tokenizer_digest));
+    }
+    for (path, expected_digest) in payloads {
         let mut source = File::open(&path)?;
         let mut hasher = Sha256::new();
         let mut buffer = [0_u8; 64 * 1024];
@@ -816,6 +885,18 @@ fn validate_model_bundle_structure(directory: &Path, expected_id: &str) -> Resul
             "{} is missing or empty",
             directions_path.display()
         )));
+    }
+
+    if manifest.has_text_encoder() {
+        for name in OPTIONAL_TEXT_ASSETS {
+            let path = directory.join(name);
+            if fs::metadata(&path).map_or(true, |metadata| metadata.len() == 0) {
+                return Err(AppError::Processing(format!(
+                    "{} is missing or empty",
+                    path.display()
+                )));
+            }
+        }
     }
 
     let directions: AttributeDirections = serde_json::from_reader(File::open(&directions_path)?)?;
@@ -870,13 +951,30 @@ fn validate_manifest(manifest: &ModelManifest, expected_id: &str) -> Result<()> 
             manifest.id, MODEL_API_VERSION
         )));
     }
+    let is_valid_sha256 = |digest: &str| {
+        digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+    };
     for digest in [
         &manifest.checksums.model_sha256,
         &manifest.checksums.attribute_directions_sha256,
     ] {
-        if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        if !is_valid_sha256(digest) {
             return Err(AppError::Processing(format!(
                 "Model '{}' has an invalid SHA-256 manifest",
+                manifest.id
+            )));
+        }
+    }
+    match (
+        manifest.checksums.text_model_sha256.as_deref(),
+        manifest.checksums.tokenizer_sha256.as_deref(),
+    ) {
+        (None, None) => {}
+        (Some(text_digest), Some(tokenizer_digest))
+            if is_valid_sha256(text_digest) && is_valid_sha256(tokenizer_digest) => {}
+        _ => {
+            return Err(AppError::Processing(format!(
+                "Model '{}' has incomplete or invalid text encoder checksums",
                 manifest.id
             )));
         }
@@ -938,12 +1036,14 @@ fn discover_local_models() -> Vec<ModelManifest> {
         let Ok(manifest) = serde_json::from_reader::<_, ModelManifest>(file) else {
             continue;
         };
+        let mut required_files: Vec<&str> = vec!["model.onnx", "attribute_directions.json"];
+        if manifest.has_text_encoder() {
+            required_files.extend_from_slice(&OPTIONAL_TEXT_ASSETS);
+        }
         if validate_manifest(&manifest, id).is_err()
-            || ["model.onnx", "attribute_directions.json"]
-                .iter()
-                .any(|name| {
-                    fs::metadata(directory.join(name)).map_or(true, |metadata| metadata.len() == 0)
-                })
+            || required_files.iter().any(|name| {
+                fs::metadata(directory.join(name)).map_or(true, |metadata| metadata.len() == 0)
+            })
         {
             continue;
         }

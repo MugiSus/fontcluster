@@ -132,12 +132,19 @@ export function useFontList(props: {
   );
 
   createEffect(
-    on([items, () => props.isVisible()], () => {
+    on([items, () => props.isVisible()], ([fonts]) => {
       stopInertia();
       finishScroll.clear();
       clearDraggingFont('list');
       const key = appState.ui.selectedFontKey;
-      setOffset(key ? (indexByKey().get(key) ?? 0) : 0);
+      const next = key ? indexByKey().get(key) : undefined;
+      if (next !== undefined) {
+        setOffset(next);
+      } else if (fonts.length === 0) {
+        setOffset(0);
+      } else {
+        setOffset((current) => MathUtils.clamp(current, 0, fonts.length - 1));
+      }
     }),
   );
   createEffect(
@@ -145,7 +152,9 @@ export function useFontList(props: {
       if (appState.ui.draggingFontSource === 'list') return;
       stopInertia();
       finishScroll.clear();
-      setOffset(key ? (indexByKey().get(key) ?? 0) : 0);
+      if (!key) return;
+      const next = indexByKey().get(key);
+      if (next !== undefined) setOffset(next);
     }),
   );
 

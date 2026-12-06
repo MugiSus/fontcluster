@@ -1,24 +1,32 @@
 import { mean, deviation } from 'd3-array';
-import { EMPHASIS_ATTRIBUTES } from '@/constants/session';
+import { DEFAULT_PROFILE_ATTRIBUTES } from '@/constants/session';
 import { type FontItemRecord } from '@/types/font';
+import { type AttributeAxisConfig } from '@/types/session';
 
-const FONTCLIP_EXCLUDED_ATTRIBUTES: ReadonlySet<string> = new Set([
-  'capitals',
-  'monospace',
-]);
+export function resolveProfileAttributes(
+  configured?: readonly AttributeAxisConfig[],
+): string[] {
+  if (configured && configured.length > 0) {
+    return configured
+      .filter((attribute) => attribute.enabled)
+      .map((attribute) => attribute.id);
+  }
+  return [...DEFAULT_PROFILE_ATTRIBUTES];
+}
 
-export const PROFILE_ATTRIBUTES = EMPHASIS_ATTRIBUTES.filter(
-  (attribute) => !FONTCLIP_EXCLUDED_ATTRIBUTES.has(attribute),
-).sort();
-
-export function attributeProfiles(fonts: FontItemRecord) {
+export function attributeProfiles(
+  fonts: FontItemRecord,
+  attributes: readonly string[],
+) {
+  if (attributes.length === 0) return [];
   const rows = Object.values(fonts).flatMap((item) => {
-    const scoresByAttribute = item.computed?.analysis?.attributes?.default;
-    if (!scoresByAttribute) return [];
+    const defaultScores = item.computed?.analysis?.attributes?.default;
+    const customScores = item.computed?.analysis?.attributes?.custom;
+    if (!defaultScores && !customScores) return [];
     const scores: number[] = [];
-    for (const attribute of PROFILE_ATTRIBUTES) {
-      const score = scoresByAttribute[attribute];
-      if (score === undefined || !Number.isFinite(score)) return [];
+    for (const attribute of attributes) {
+      const score = defaultScores?.[attribute] ?? customScores?.[attribute];
+      if (score == null || !Number.isFinite(score)) return [];
       scores.push(score);
     }
     return [{ item, scores }];
@@ -28,7 +36,7 @@ export function attributeProfiles(fonts: FontItemRecord) {
   const populationFactor = rows.length
     ? Math.sqrt((rows.length - 1) / rows.length)
     : 0;
-  const axes = PROFILE_ATTRIBUTES.map((_, index) => {
+  const axes = attributes.map((_, index) => {
     const score = (row: (typeof rows)[number]) => row.scores[index]!;
     return {
       average: mean(rows, score) ?? 0,

@@ -6,6 +6,7 @@ import { appState, setAppState } from '@/store';
 import { type FontItemRecord } from '@/types/font';
 import {
   type AlgorithmConfig,
+  type AttributeAxisConfig,
   type DendrogramData,
   type ProcessStatus,
   type SessionConfig,
@@ -125,6 +126,22 @@ export const updateSessionTitle = async (
   await invoke('update_session_title', { sessionId, newTitle });
   if (appState.session.session_id === sessionId) {
     setAppState('session', 'title', newTitle);
+  }
+};
+
+/**
+ * Persists a reordered attribute axis list without triggering any pipeline
+ * recomputation, then mirrors the new order into the active session store.
+ */
+export const reorderSessionAttributes = async (
+  sessionId: string,
+  attributes: AttributeAxisConfig[],
+) => {
+  await invoke('reorder_session_attributes', { sessionId, attributes });
+  if (appState.session.session_id === sessionId) {
+    setAppState('session', 'algorithm', 'analysis', {
+      attributes: attributes.map((item) => ({ ...item })),
+    });
   }
 };
 

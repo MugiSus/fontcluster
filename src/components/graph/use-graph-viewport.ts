@@ -20,6 +20,9 @@ import {
 import {
   GRAPH_PADDING,
   MAX_WHEEL_DELTA,
+  MOUSE_WHEEL_ZOOM_DELTA_BASE,
+  MOUSE_WHEEL_ZOOM_MAX_STEP,
+  MOUSE_WHEEL_ZOOM_MIN_STEP,
   PINCH_ZOOM_DELTA_BASE,
   ZOOM_FACTOR_RATIO,
 } from './constants';
@@ -63,6 +66,32 @@ export interface GraphViewportController {
   handleZoomIn: (focus?: GraphCoordinate) => void;
   handleZoomOut: (focus?: GraphCoordinate) => void;
   handleReset: () => void;
+}
+
+declare global {
+  interface Window {
+    /** Set by the macOS native NSEvent scroll monitor (`hasPreciseScrollingDeltas`). */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    __fontclusterHasPreciseScroll?: boolean;
+  }
+}
+
+function isMouseWheelZoom(event: WheelEvent): boolean {
+  if (typeof window.__fontclusterHasPreciseScroll === 'boolean') {
+    return !window.__fontclusterHasPreciseScroll;
+  }
+  if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return true;
+  if (event.deltaX !== 0 || event.deltaY === 0) return false;
+  const wheelDeltaY = (event as WheelEvent & { wheelDeltaY?: number })
+    .wheelDeltaY;
+  if (
+    typeof wheelDeltaY === 'number' &&
+    wheelDeltaY !== 0 &&
+    Math.abs(wheelDeltaY) % 120 === 0
+  ) {
+    return true;
+  }
+  return Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 50;
 }
 
 function clampWheelDelta(delta: number) {
@@ -304,6 +333,27 @@ export function useGraphViewport(
         focusX: focus.x,
         focusY: focus.y,
         zoomFactor: ZOOM_FACTOR_RATIO ** (deltaY / PINCH_ZOOM_DELTA_BASE),
+      });
+      return;
+    }
+
+    if (!event.shiftKey && deltaY !== 0 && isMouseWheelZoom(event)) {
+      const focus = getGraphPointFromEvent(event);
+      if (!focus) return;
+
+      const step =
+        Math.sign(deltaY) *
+        Math.min(
+          MOUSE_WHEEL_ZOOM_MAX_STEP,
+          Math.max(
+            MOUSE_WHEEL_ZOOM_MIN_STEP,
+            Math.abs(deltaY) / MOUSE_WHEEL_ZOOM_DELTA_BASE,
+          ),
+        );
+      zoomInto({
+        focusX: focus.x,
+        focusY: focus.y,
+        zoomFactor: ZOOM_FACTOR_RATIO ** step,
       });
       return;
     }

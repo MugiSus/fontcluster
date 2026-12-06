@@ -191,6 +191,17 @@ pub async fn update_session_title(
     state.set_session_title(&session_id, &new_title)
 }
 
+/// Persists an attribute display reorder without running the processing
+/// pipeline. Fails if the enabled attribute set changed.
+#[command]
+pub async fn reorder_session_attributes(
+    session_id: String,
+    attributes: Vec<crate::config::AttributeAxisConfig>,
+    state: State<'_, AppState>,
+) -> Result<()> {
+    state.reorder_session_attributes(&session_id, attributes)
+}
+
 /// Returns the ids of sessions that currently have a running job.
 #[command]
 pub async fn get_running_session_ids(state: State<'_, AppState>) -> Result<Vec<String>> {

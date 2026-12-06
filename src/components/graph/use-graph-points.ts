@@ -1,12 +1,8 @@
 import { type Accessor, createMemo } from 'solid-js';
 import { quadtree } from 'd3-quadtree';
 import { MathUtils } from 'three';
-import { PROFILE_ATTRIBUTES } from '@/lib/attribute-profiles';
 import { activeGraphLayout } from './layouts/active-graph-layout';
-import {
-  PROFILE_AXIS_STEP,
-  profileX,
-} from './layouts/attribute-profile-layout';
+import { profileAxisX } from './layouts/attribute-profile-layout';
 import { getViewBoxCenter } from './viewbox';
 import { appState } from '@/store';
 import { collectVisibleCartesianImageKeys } from './cartesian-image-visibility';
@@ -68,14 +64,16 @@ export function useGraphPoints(props: UseGraphPointsProps) {
 
   const sampleAxisX = createMemo(() => {
     const layout = activeGraphLayout();
-    if (layout?.mode !== 'attribute-profile') return null;
+    if (layout?.mode !== 'attribute-profile' || layout.attributes.length === 0)
+      return null;
+    if (layout.axisStep <= 0) return 0;
     const center = getViewBoxCenter(props.viewBox());
     const axis = MathUtils.clamp(
-      Math.round(center.x / PROFILE_AXIS_STEP),
+      Math.round(center.x / layout.axisStep),
       0,
-      PROFILE_ATTRIBUTES.length - 1,
+      layout.attributes.length - 1,
     );
-    return profileX(axis);
+    return profileAxisX(layout, axis);
   });
 
   const visibleDetailKeys = createMemo(() => {

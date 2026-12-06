@@ -1,8 +1,11 @@
 import type {
   AlgorithmConfig,
+  AnalysisOptions,
+  AttributeAxisConfig,
   ClusteringOptions,
   RenderingOptions,
   SessionConfig,
+  VectorizingOptions,
 } from '@/types/session';
 
 export const DEFAULT_RENDERING_CONFIG: RenderingOptions = {
@@ -13,6 +16,7 @@ export const DEFAULT_RENDERING_CONFIG: RenderingOptions = {
 };
 
 export const DEFAULT_CLUSTERING_CONFIG: ClusteringOptions = {
+  source: 'raw_vector',
   method: 'complete',
   enable_preprocess_pca: true,
   preprocessing_dimensions: 64,
@@ -70,9 +74,33 @@ export const EMPHASIS_ATTRIBUTES = [
 
 export type EmphasisAttribute = (typeof EMPHASIS_ATTRIBUTES)[number];
 
+const FONTCLIP_EXCLUDED_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'capitals',
+  'monospace',
+]);
+
+/** The 35 FontCLIP-trained attributes in canonical alphabetical order. */
+export const DEFAULT_PROFILE_ATTRIBUTES: readonly EmphasisAttribute[] =
+  EMPHASIS_ATTRIBUTES.filter(
+    (attribute) => !FONTCLIP_EXCLUDED_ATTRIBUTES.has(attribute),
+  ).sort();
+
+export function createDefaultAnalysisAttributes(): AttributeAxisConfig[] {
+  return DEFAULT_PROFILE_ATTRIBUTES.map((id) => ({ id, enabled: true }));
+}
+
+export const DEFAULT_VECTORIZING_CONFIG: VectorizingOptions = {
+  model_id: 'fontclip-vit-b32-v1',
+};
+
+export const DEFAULT_ANALYSIS_CONFIG: AnalysisOptions = {
+  attributes: createDefaultAnalysisAttributes(),
+};
+
 export const DEFAULT_ALGORITHM_CONFIG: AlgorithmConfig = {
   rendering: DEFAULT_RENDERING_CONFIG,
-  analysis: { model_id: 'fontclip-vit-b32-v1' },
+  vectorizing: DEFAULT_VECTORIZING_CONFIG,
+  analysis: DEFAULT_ANALYSIS_CONFIG,
   clustering: DEFAULT_CLUSTERING_CONFIG,
 };
 
@@ -90,6 +118,7 @@ export const DEFAULT_SESSION_CONFIG: SessionConfig = {
     clustering_stats: { clusters: [], cut_height: 0, merge_heights: [] },
     progress: {
       rendering: { numerator: 0, denominator: 1 },
+      vectorizing: { numerator: 0, denominator: 1 },
       analysis: { numerator: 0, denominator: 1 },
       clustering: { numerator: 0, denominator: 1 },
     },

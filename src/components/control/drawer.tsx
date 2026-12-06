@@ -9,6 +9,9 @@ export function ControlDrawer(props: {
   onBackdropWheel: (event: WheelEvent) => void;
 }) {
   const { t } = useI18n();
+  // Keep ControlContent mounted under the drawer's owner so closing the drawer
+  // detaches the form without discarding unsaved stage edits.
+  const controlContent = <ControlContent />;
   return (
     <Dialog.Root>
       <div class='rounded-full border border-border/50 bg-background/50 shadow-inner-background backdrop-blur-md'>
@@ -45,7 +48,7 @@ export function ControlDrawer(props: {
               <XIcon class='size-3.5' />
             </Dialog.CloseButton>
           </div>
-          <ControlContent />
+          {controlContent}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

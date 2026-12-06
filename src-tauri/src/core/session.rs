@@ -490,9 +490,16 @@ impl AppState {
                 }
                 session.algorithm.rendering = rendering;
             }
-            if let Some(analysis) = algorithm.analysis {
-                if analysis != session.algorithm.analysis {
+            if let Some(vectorizing) = algorithm.vectorizing {
+                if vectorizing != session.algorithm.vectorizing {
                     resume_status = resume_status.min(ProcessStatus::Rendered);
+                }
+                session.algorithm.vectorizing = vectorizing;
+            }
+            if let Some(analysis) = algorithm.analysis {
+                if analysis_enabled_ids(&analysis) != analysis_enabled_ids(&session.algorithm.analysis)
+                {
+                    resume_status = resume_status.min(ProcessStatus::Vectorized);
                 }
                 session.algorithm.analysis = analysis;
             }
@@ -562,14 +569,16 @@ impl AppState {
         Ok(())
     }
 
-    /// Sets the user-given title of session `id` in every place it is stored:
-    /// the processing directory, the extracted `Current` view, the packed
-    /// document, and the in-memory active session.
+    /// Applies a metadata-only edit to session `id` in every place it is
+    /// stored: the processing directory, the extracted `Current` view, the
+    /// packed document, and the in-memory active session.
     ///
-    /// Deliberately does not bump `modified_at`: a rename is a metadata edit,
-    /// and bumping would reorder the history list and re-trigger unread
-    /// markers keyed on the modification time.
-    pub fn set_session_title(&self, id: &str, title: &str) -> Result<()> {
+    /// Deliberately does not bump `modified_at`: metadata edits should not
+    /// reorder the history list or re-trigger unread markers.
+    fn mutate_stored_session<F>(&self, id: &str, mut apply: F) -> Result<()>
+    where
+        F: FnMut(&mut SessionConfig) -> Result<()>,
+    {
         let _guard = session_view_lock()
             .lock()
             .map_err(|_| crate::error::AppError::Processing("Session view lock poisoned".into()))?;
@@ -579,7 +588,7 @@ impl AppState {
         let processing = Self::get_session_processing_dir(id)?;
         if has_session_config(&processing) {
             let mut session = read_session_config_from_dir(&processing)?;
-            session.title = title.to_string();
+            apply(&mut session)?;
             write_session_config_atomic(&session, &processing)?;
             found = true;
         }
@@ -587,14 +596,14 @@ impl AppState {
         let current = Self::get_session_current_dir(id)?;
         if has_session_config(&current) {
             let mut session = read_session_config_from_dir(&current)?;
-            session.title = title.to_string();
+            apply(&mut session)?;
             write_session_config_atomic(&session, &current)?;
         }
 
         let document_path = Self::get_session_document_path(id)?;
         if document_path.exists() {
             let mut session = read_session_config_from_document(&document_path)?;
-            session.title = title.to_string();
+            apply(&mut session)?;
             rewrite_document_config(&document_path, &session)?;
             found = true;
         }
@@ -609,10 +618,40 @@ impl AppState {
         let mut guard = self.current_session.lock().unwrap();
         if let Some(session) = guard.as_mut() {
             if session.session_id == id {
-                session.title = title.to_string();
+                apply(session)?;
             }
         }
         Ok(())
+    }
+
+    /// Sets the user-given title of session `id` in every place it is stored.
+    pub fn set_session_title(&self, id: &str, title: &str) -> Result<()> {
+        self.mutate_stored_session(id, |session| {
+            session.title = title.to_string();
+            Ok(())
+        })
+    }
+
+    /// Persists a new attribute display order without invalidating or
+    /// recomputing analysis/clustering outputs. Rejects changes that alter the
+    /// set of enabled attributes so computed scores remain consistent.
+    pub fn reorder_session_attributes(
+        &self,
+        id: &str,
+        attributes: Vec<crate::config::AttributeAxisConfig>,
+    ) -> Result<()> {
+        let next = crate::config::AnalysisConfig { attributes };
+        let next_enabled = analysis_enabled_ids(&next);
+        self.mutate_stored_session(id, |session| {
+            let current_enabled = analysis_enabled_ids(&session.algorithm.analysis);
+            if current_enabled != next_enabled {
+                return Err(crate::error::AppError::Processing(
+                    "Attribute reorder cannot add, remove, or toggle enabled attributes".into(),
+                ));
+            }
+            session.algorithm.analysis = next.clone();
+            Ok(())
+        })
     }
 
     /// Atomically writes the session config into its processing directory.
@@ -735,6 +774,7 @@ fn progress_section_mut(
 ) -> &mut ProgressSection {
     match stage {
         ProgressStage::Rendering => &mut progress.rendering,
+        ProgressStage::Vectorizing => &mut progress.vectorizing,
         ProgressStage::Analysis => &mut progress.analysis,
         ProgressStage::Clustering => &mut progress.clustering,
     }
@@ -1198,4 +1238,79 @@ pub fn load_sample_vectors(session_dir: &Path) -> Result<(Vec<Vec<f32>>, Vec<Str
     }
 
     Ok((vectors, ids))
+}
+
+/// Canonical set of enabled attribute ids in an [`crate::config::AnalysisConfig`].
+///
+/// Order changes do not alter this set, so callers can distinguish display
+/// reordering from changes that require recomputing attribute scores or
+/// attribute-space clustering.
+fn analysis_enabled_ids(config: &crate::config::AnalysisConfig) -> std::collections::BTreeSet<String> {
+    config
+        .attributes
+        .iter()
+        .filter(|attr| attr.enabled)
+        .map(|attr| attr.id.clone())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{AnalysisConfig, AttributeAxisConfig};
+
+    #[test]
+    fn analysis_enabled_ids_ignores_order_and_tracks_toggles() {
+        let a = AnalysisConfig {
+            attributes: vec![
+                AttributeAxisConfig {
+                    id: "serif".into(),
+                    enabled: true,
+                },
+                AttributeAxisConfig {
+                    id: "cursive".into(),
+                    enabled: false,
+                },
+                AttributeAxisConfig {
+                    id: "italic".into(),
+                    enabled: true,
+                },
+            ],
+        };
+        let reordered = AnalysisConfig {
+            attributes: vec![
+                AttributeAxisConfig {
+                    id: "italic".into(),
+                    enabled: true,
+                },
+                AttributeAxisConfig {
+                    id: "serif".into(),
+                    enabled: true,
+                },
+                AttributeAxisConfig {
+                    id: "cursive".into(),
+                    enabled: false,
+                },
+            ],
+        };
+        let toggled = AnalysisConfig {
+            attributes: vec![
+                AttributeAxisConfig {
+                    id: "serif".into(),
+                    enabled: true,
+                },
+                AttributeAxisConfig {
+                    id: "cursive".into(),
+                    enabled: true,
+                },
+                AttributeAxisConfig {
+                    id: "italic".into(),
+                    enabled: true,
+                },
+            ],
+        };
+
+        assert_eq!(analysis_enabled_ids(&a), analysis_enabled_ids(&reordered));
+        assert_ne!(analysis_enabled_ids(&a), analysis_enabled_ids(&toggled));
+    }
 }

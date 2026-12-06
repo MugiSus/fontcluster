@@ -25,11 +25,7 @@ import {
   SAMPLE_IMAGE_BOX_WIDTH_PX,
 } from './constants';
 import { fontPoints, getGraphPointByKey } from './font-point-index';
-import { PROFILE_ATTRIBUTES } from '@/lib/attribute-profiles';
-import {
-  PROFILE_AXIS_STEP,
-  profilePointKey,
-} from './layouts/attribute-profile-layout';
+import { profilePointKey } from './layouts/attribute-profile-layout';
 import { GraphGlLayer } from './gl/graph-gl-layer';
 import { SelectedFontActions } from './selected-font-actions';
 import { SelectedFontPreview } from './selected-font-preview';
@@ -155,11 +151,16 @@ export function GraphViewer(props: GraphViewerProps) {
   const profilePickRadius = () => 14 * viewport.zoomFactor();
   const [selectedProfileAxis, setSelectedProfileAxis] = createSignal(0);
   const pickProfile = (x: number, y: number, radius?: number) => {
+    const layout = profileLayout();
     const point =
       radius === undefined
         ? graph.findNearestSelectablePoint(x, y)
         : graph.findSelectablePoint(x, y, radius);
-    if (point) setSelectedProfileAxis(Math.round(point.x / PROFILE_AXIS_STEP));
+    if (point && layout) {
+      setSelectedProfileAxis(
+        layout.axisStep > 0 ? Math.round(point.x / layout.axisStep) : 0,
+      );
+    }
     return point;
   };
   const selection = useGraphSelection({
@@ -189,10 +190,16 @@ export function GraphViewer(props: GraphViewerProps) {
     return key && appState.fonts.filteredKeys.has(key) ? key : null;
   });
 
+  const clampedProfileAxis = () => {
+    const layout = profileLayout();
+    if (!layout || layout.attributes.length === 0) return 0;
+    return Math.min(selectedProfileAxis(), layout.attributes.length - 1);
+  };
+
   const selectedPointKey = createMemo(() => {
     const key = previewKey();
     return key && profileLayout()
-      ? profilePointKey(key, selectedProfileAxis())
+      ? profilePointKey(key, clampedProfileAxis())
       : key;
   });
 
@@ -272,7 +279,7 @@ export function GraphViewer(props: GraphViewerProps) {
   // point.
   const getSelectedActionAnchorPoint = (key: string) => {
     if (profileLayout())
-      return getGraphPointByKey(profilePointKey(key, selectedProfileAxis()));
+      return getGraphPointByKey(profilePointKey(key, clampedProfileAxis()));
     const point = getGraphPointByKey(key);
     const anchor = selectedDendrogramAnchor();
     if (!point || !anchor) return point;
@@ -284,10 +291,14 @@ export function GraphViewer(props: GraphViewerProps) {
     };
   };
 
-  const getPreviewAnchorPoint = (key: string) =>
-    profileLayout()
-      ? getGraphPointByKey(profilePointKey(key, PROFILE_ATTRIBUTES.length - 1))
+  const getPreviewAnchorPoint = (key: string) => {
+    const layout = profileLayout();
+    return layout
+      ? getGraphPointByKey(
+          profilePointKey(key, Math.max(0, layout.attributes.length - 1)),
+        )
       : getSelectedActionAnchorPoint(key);
+  };
 
   // When a font is selected, the zoom buttons pivot around it instead of the
   // viewport center, keeping the current selection under the cursor as it grows
@@ -560,10 +571,8 @@ export function GraphViewer(props: GraphViewerProps) {
           <SelectedFontPreview
             showSelectionRing={!profileLayout()}
             selectedKey={previewKey}
-            sampleImageUrl={profileLayout() ? props.sampleImageUrl : undefined}
-            renderFontPreview={
-              profileLayout() ? undefined : props.renderFontPreview
-            }
+            sampleImageUrl={props.sampleImageUrl}
+            renderFontPreview={props.renderFontPreview}
             viewBox={viewport.viewBox}
             size={svgSize}
             getPointByKey={getPreviewAnchorPoint}

@@ -8,8 +8,7 @@
 //! provider is used on every platform.
 
 use crate::commands::progress::progress_events;
-use crate::config::{AnalysisData, AttributeScores, ProgressStage};
-use crate::core::fontclip_attributes;
+use crate::config::{ProcessStatus, ProgressStage};
 use crate::core::session::{load_computed_data, save_computed_data};
 use crate::core::{AppState, EventSink, ModelBundle};
 use crate::error::{AppError, Result};
@@ -22,7 +21,6 @@ use ort::{
     value::Tensor,
 };
 use rayon::prelude::*;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{atomic::Ordering, Mutex};
@@ -39,7 +37,6 @@ pub struct Analyzer {
     /// The ONNX session. Behind a mutex because [`Session::run`] needs `&mut`
     /// while [`Analyzer`] is shared across the batch loop.
     session: Mutex<Session>,
-    model_id: String,
     spec: ModelSpec,
 }
 
@@ -69,7 +66,6 @@ impl Analyzer {
 
         Ok(Self {
             session: Mutex::new(load_session(&model_path)?),
-            model_id: model.manifest.id.clone(),
             spec: ModelSpec {
                 input_size: DEFAULT_INPUT_SIZE,
                 output_dimensions: MODEL_OUTPUT_DIMENSIONS,
@@ -121,16 +117,16 @@ impl Analyzer {
             ));
         }
 
-        progress_events::reset_progress(events, state, ProgressStage::Analysis);
+        progress_events::reset_progress(events, state, ProgressStage::Vectorizing);
         progress_events::set_progress_denominator(
             events,
             state,
-            ProgressStage::Analysis,
+            ProgressStage::Vectorizing,
             png_files.len() as i32,
         );
 
         println!(
-            "🚀 Analyzer: running ONNX inference with batch size {}",
+            "🚀 Vectorizer: running ONNX inference with batch size {}",
             MODEL_BATCH_SIZE
         );
 
@@ -143,7 +139,7 @@ impl Analyzer {
                     progress_events::increase_numerator(
                         events,
                         state,
-                        ProgressStage::Analysis,
+                        ProgressStage::Vectorizing,
                         pending_progress as i32,
                     );
                 }
@@ -155,7 +151,7 @@ impl Analyzer {
                 progress_events::decrease_denominator(
                     events,
                     state,
-                    ProgressStage::Analysis,
+                    ProgressStage::Vectorizing,
                     batch.failed_count as i32,
                 );
             }
@@ -164,7 +160,7 @@ impl Analyzer {
                     progress_events::increase_numerator(
                         events,
                         state,
-                        ProgressStage::Analysis,
+                        ProgressStage::Vectorizing,
                         pending_progress as i32,
                     );
                 }
@@ -176,7 +172,7 @@ impl Analyzer {
             }
 
             let prepared_count = batch.prepared_images.len();
-            match self.process_prepared_images(&session_dir, batch.prepared_images) {
+            match self.process_prepared_images(batch.prepared_images) {
                 Ok(processed_count) => {
                     processed_total += processed_count;
                     pending_progress += processed_count;
@@ -184,21 +180,21 @@ impl Analyzer {
                         progress_events::increase_numerator(
                             events,
                             state,
-                            ProgressStage::Analysis,
+                            ProgressStage::Vectorizing,
                             pending_progress as i32,
                         );
                         pending_progress = 0;
                     }
                 }
                 Err(e) => {
-                    println!("❌ Analysis failed for batch: {}", e);
+                    println!("❌ Vectorization failed for batch: {}", e);
                     if first_inference_error.is_none() {
                         first_inference_error = Some(e.to_string());
                     }
                     progress_events::decrease_denominator(
                         events,
                         state,
-                        ProgressStage::Analysis,
+                        ProgressStage::Vectorizing,
                         prepared_count as i32,
                     );
                 }
@@ -209,7 +205,7 @@ impl Analyzer {
             progress_events::increase_numerator(
                 events,
                 state,
-                ProgressStage::Analysis,
+                ProgressStage::Vectorizing,
                 pending_progress as i32,
             );
         }
@@ -219,27 +215,23 @@ impl Analyzer {
         }
         if processed_total == 0 {
             return Err(AppError::Processing(format!(
-                "Analysis produced no embeddings{}",
+                "Vectorization produced no embeddings{}",
                 first_inference_error
                     .map(|error| format!(": {error}"))
                     .unwrap_or_default()
             )));
         }
 
-        state.update_status(|s| s.process_status = crate::config::ProcessStatus::Analyzed)?;
+        state.update_status(|s| s.process_status = ProcessStatus::Vectorized)?;
         Ok(())
     }
 
     /// Runs inference for one prepared batch and persists every embedding,
     /// returning how many images were written.
-    fn process_prepared_images(
-        &self,
-        session_dir: &Path,
-        prepared_images: Vec<PreparedImage>,
-    ) -> Result<usize> {
+    fn process_prepared_images(&self, prepared_images: Vec<PreparedImage>) -> Result<usize> {
         let prepared_count = prepared_images.len();
         let features = self.run_batch_inference(&prepared_images)?;
-        write_feature_vectors(session_dir, &self.model_id, prepared_images, features)?;
+        write_feature_vectors(prepared_images, features)?;
         Ok(prepared_count)
     }
 
@@ -386,8 +378,6 @@ fn tensor_from_inputs(prepared_images: &[PreparedImage]) -> Result<Tensor<f32>> 
 /// Writes each embedding beside the image it came from, after checking the
 /// counts line up.
 fn write_feature_vectors(
-    session_dir: &Path,
-    model_id: &str,
     prepared_images: Vec<PreparedImage>,
     features: Vec<Vec<f32>>,
 ) -> Result<()> {
@@ -400,21 +390,15 @@ fn write_feature_vectors(
     }
 
     for (prepared, feature) in prepared_images.into_iter().zip(features) {
-        write_feature_vector(session_dir, model_id, prepared.path, &feature)?;
+        write_feature_vector(prepared.path, &feature)?;
     }
 
     Ok(())
 }
 
 /// Writes one embedding as raw little-endian `f32` bytes to `vector.bin`
-/// alongside the source image, and persists derived attribute scores in
-/// `computed.json` when the active model supports them.
-fn write_feature_vector(
-    session_dir: &Path,
-    model_id: &str,
-    path: PathBuf,
-    feature: &[f32],
-) -> Result<()> {
+/// alongside the source image.
+fn write_feature_vector(path: PathBuf, feature: &[f32]) -> Result<()> {
     let mut bin_path = path;
     bin_path.set_file_name("vector.bin");
     fs::write(&bin_path, bytemuck::cast_slice(feature)).map_err(|e| {
@@ -424,24 +408,6 @@ fn write_feature_vector(
             e
         ))
     })?;
-    if model_id == fontclip_attributes::MODEL_ID {
-        if let (Some(safe_name), Some(default)) = (
-            bin_path
-                .parent()
-                .and_then(|dir| dir.file_name())
-                .and_then(|name| name.to_str()),
-            fontclip_attributes::attribute_scores(feature),
-        ) {
-            let mut computed = load_computed_data(session_dir, safe_name).unwrap_or_default();
-            computed.analysis = Some(AnalysisData {
-                attributes: Some(AttributeScores {
-                    default,
-                    custom: BTreeMap::new(),
-                }),
-            });
-            save_computed_data(session_dir, safe_name, &computed)?;
-        }
-    }
     Ok(())
 }
 

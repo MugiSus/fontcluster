@@ -36,6 +36,7 @@
     "@tauri-apps/plugin-os": "^2.4.0",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
+    "@thisbeyond/solid-dnd": "^0.7.5",
     "@use-gesture/vanilla": "10.3.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -84,9 +85,9 @@
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.73.0",
+    "typescript-native": "npm:typescript@^7.0.2",
     "vite": "^8.3.8",
-    "vite-plugin-solid": "^2.11.16",
-    "typescript-native": "npm:typescript@^7.0.2"
+    "vite-plugin-solid": "^2.11.16"
   },
   "packageManager": "pnpm@10.34.9"
 }
