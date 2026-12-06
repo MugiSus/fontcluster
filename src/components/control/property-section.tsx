@@ -21,7 +21,7 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
   const isExpanded = () => props.isExpanded ?? props.isEnabled;
 
   return (
-    <div class='relative flex flex-col py-2 pl-6'>
+    <div class='relative flex flex-col'>
       <Show when={!props.isLast}>
         <div
           aria-hidden='true'
@@ -33,7 +33,7 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
         />
       </Show>
       <div
-        class='absolute top-3.5 -left-1 flex size-5 items-center justify-center rounded-full border-2 text-[11px] leading-none font-semibold tabular-nums'
+        class='pointer-events-none absolute top-3.5 -left-1 flex size-5 items-center justify-center rounded-full border-2 text-[11px] leading-none font-semibold tabular-nums'
         classList={{
           'border-foreground text-foreground':
             props.executionStep !== undefined,
@@ -46,17 +46,17 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
       <Switch
         checked={props.isEnabled}
         onChange={props.onEnabledChange}
-        class='flex h-8 items-center justify-between gap-2'
+        class='relative flex h-12 items-center'
       >
-        <SwitchLabel class='text-xs font-semibold capitalize'>
+        <SwitchLabel class='absolute inset-y-0 right-0 -left-1 flex items-center pl-7 text-sm font-semibold capitalize'>
           {props.title}
         </SwitchLabel>
-        <SwitchControl>
+        <SwitchControl class='relative ml-auto'>
           <SwitchThumb />
         </SwitchControl>
       </Switch>
       <div
-        class='grid transition-[grid-template-rows,opacity] duration-200 ease-out'
+        class='grid pl-6 transition-[grid-template-rows,opacity] duration-200 ease-out'
         classList={{
           'grid-rows-[1fr] opacity-100': isExpanded(),
           'pointer-events-none grid-rows-[0fr] opacity-0': !isExpanded(),
