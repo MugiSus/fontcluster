@@ -365,6 +365,10 @@ export function ControlContent() {
           <ControlPropertySection
             title={t.controlPanel.sections.analyze()}
             isEnabled={isAnalysisEnabled()}
+            isExpanded={
+              isAnalysisEnabled() ||
+              Boolean(modelToDownload() || catalogWarning())
+            }
             onEnabledChange={setIsAnalysisEnabled}
             executionStep={willAnalyze() ? (willRender() ? 2 : 1) : undefined}
           >

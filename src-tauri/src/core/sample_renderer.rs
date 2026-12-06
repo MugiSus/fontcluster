@@ -7,7 +7,7 @@
 //! denominator decreased) rather than failing the whole stage.
 
 use crate::commands::progress::progress_events;
-use crate::config::{ComputedData, ProgressStage, RenderConfig};
+use crate::config::{ProgressStage, RenderConfig};
 use crate::core::session::{load_computed_data, save_computed_data};
 use crate::core::{AppState, EventSink, FontRenderSource};
 use crate::error::{AppError, Result};
@@ -108,12 +108,8 @@ impl SampleRenderer {
                             &safe_name,
                         )?;
                         let mut computed =
-                            load_computed_data(&render_config.output_dir, &safe_name).unwrap_or(
-                                ComputedData {
-                                    rendered_text: None,
-                                    clustering: None,
-                                },
-                            );
+                            load_computed_data(&render_config.output_dir, &safe_name)
+                                .unwrap_or_default();
                         computed.rendered_text = Some(render_config.text.clone());
                         save_computed_data(&render_config.output_dir, &safe_name, &computed)?;
                         Ok(())

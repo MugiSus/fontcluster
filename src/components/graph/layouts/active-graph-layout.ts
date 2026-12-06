@@ -14,8 +14,16 @@ import {
   type HorizontalTreeLayout,
 } from './horizontal-tree-layout';
 
+import {
+  createAttributeProfileLayout,
+  type AttributeProfileLayout,
+} from './attribute-profile-layout';
+
 export type GraphLayout =
-  RadialTreeLayout | HorizontalTreeLayout | ScatterPlotLayout;
+  | AttributeProfileLayout
+  | RadialTreeLayout
+  | HorizontalTreeLayout
+  | ScatterPlotLayout;
 
 const layoutState = createRoot(() => {
   const topology = createMemo(() => {
@@ -27,6 +35,8 @@ const layoutState = createRoot(() => {
 
   const layout = createMemo<GraphLayout | null>(() => {
     switch (appState.ui.graphMode) {
+      case 'attribute-profile':
+        return createAttributeProfileLayout(appState.fonts.displayData);
       case 'radial-tree': {
         const currentTopology = topology();
         return currentTopology ? createRadialTreeLayout(currentTopology) : null;

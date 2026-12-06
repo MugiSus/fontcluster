@@ -1,5 +1,13 @@
 import { type Accessor, createMemo } from 'solid-js';
 import { quadtree } from 'd3-quadtree';
+import { MathUtils } from 'three';
+import { PROFILE_ATTRIBUTES } from '@/lib/attribute-profiles';
+import { activeGraphLayout } from './layouts/active-graph-layout';
+import {
+  PROFILE_AXIS_STEP,
+  profileX,
+} from './layouts/attribute-profile-layout';
+import { getViewBoxCenter } from './viewbox';
 import { appState } from '@/store';
 import { collectVisibleCartesianImageKeys } from './cartesian-image-visibility';
 import {
@@ -58,12 +66,29 @@ export function useGraphPoints(props: UseGraphPointsProps) {
     };
   });
 
+  const sampleAxisX = createMemo(() => {
+    const layout = activeGraphLayout();
+    if (layout?.mode !== 'attribute-profile') return null;
+    const center = getViewBoxCenter(props.viewBox());
+    const axis = MathUtils.clamp(
+      Math.round(center.x / PROFILE_AXIS_STEP),
+      0,
+      PROFILE_ATTRIBUTES.length - 1,
+    );
+    return profileX(axis);
+  });
+
   const visibleDetailKeys = createMemo(() => {
     const bounds = visibleBounds();
-    if (!bounds) return new Set<string>();
-
+    if (!bounds || (!props.showImages() && !props.showFontNames()))
+      return new Set<string>();
+    const axis = sampleAxisX();
+    // With labels off, only grid sites next to the image axis can contribute.
+    const isAxisOnly = axis !== null && !props.showFontNames();
+    if (isAxisOnly && (axis < bounds.minX || axis > bounds.maxX))
+      return new Set<string>();
     return getVisibleDetailKeys(
-      bounds,
+      isAxisOnly ? { ...bounds, minX: axis, maxX: axis } : bounds,
       props.zoomFactor(),
       props.showImages(),
       props.showFontNames(),
@@ -113,6 +138,7 @@ export function useGraphPoints(props: UseGraphPointsProps) {
 
   return {
     allPoints: fontPoints,
+    sampleAxisX,
     visibleDetailKeys,
     visibleDendrogramImageKeys,
     findSelectablePoint,

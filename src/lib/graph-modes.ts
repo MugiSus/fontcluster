@@ -1,7 +1,7 @@
 import { type GraphMode } from '@/types/graph';
 
 interface GraphModeCapabilities {
-  source: 'dendrogram' | 'scatter';
+  source: 'dendrogram' | 'scatter' | 'attributes';
   canSelectMergeNodes: boolean;
 }
 
@@ -9,6 +9,7 @@ export const GRAPH_MODE_ORDER: readonly GraphMode[] = [
   'scatter-plot',
   'radial-tree',
   'horizontal-tree',
+  'attribute-profile',
 ];
 
 export const GRAPH_MODE_CAPABILITIES: Record<GraphMode, GraphModeCapabilities> =
@@ -21,19 +22,9 @@ export const GRAPH_MODE_CAPABILITIES: Record<GraphMode, GraphModeCapabilities> =
       source: 'dendrogram',
       canSelectMergeNodes: true,
     },
+    'attribute-profile': { source: 'attributes', canSelectMergeNodes: false },
     'scatter-plot': {
       source: 'scatter',
       canSelectMergeNodes: false,
     },
   };
-
-export function availableGraphModes(
-  hasDendrogram: boolean,
-  hasScatter: boolean,
-): GraphMode[] {
-  return GRAPH_MODE_ORDER.filter((mode) =>
-    GRAPH_MODE_CAPABILITIES[mode].source === 'dendrogram'
-      ? hasDendrogram
-      : hasScatter,
-  );
-}

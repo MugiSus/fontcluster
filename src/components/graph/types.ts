@@ -70,8 +70,8 @@ interface GraphPointLabelBase {
  */
 export type GraphPointLabel =
   | (GraphPointLabelBase & {
-      orientation: 'radial';
-      /** Polar angle of the leaf on the ring (graph space, y-down). */
+      orientation: 'radial' | 'angled';
+      /** Label direction in graph space (y-down). */
       angle: number;
     })
   | (GraphPointLabelBase & {

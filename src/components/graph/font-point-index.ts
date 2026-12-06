@@ -2,6 +2,7 @@ import { createMemo, createRoot } from 'solid-js';
 import { quadtree, type Quadtree } from 'd3-quadtree';
 import { appState } from '@/store';
 import { getClusterColorAngle } from '@/lib/cluster-colors';
+import { profilePointKey, profileX } from './layouts/attribute-profile-layout';
 import { activeGraphLayout } from './layouts/active-graph-layout';
 import { collectVisibleCartesianImageKeys } from './cartesian-image-visibility';
 import { collectVisibleRadialImageKeys } from './radial-image-visibility';
@@ -15,7 +16,7 @@ function getSelectableFontPointData(
   points: GraphPointData[],
   filteredKeys: Set<string>,
 ): GraphPointData[] {
-  return points.filter((point) => filteredKeys.has(point.key));
+  return points.filter((point) => filteredKeys.has(point.item.meta.safe_name));
 }
 
 function createSelectableFontPointTree(
@@ -32,18 +33,22 @@ const fontPointIndex = createRoot(() => {
     const layout = activeGraphLayout();
     if (!layout) return [];
     return Object.values(appState.fonts.displayData).flatMap((item) => {
-      const position = layout.positionByKey.get(item.meta.safe_name);
-      return position
-        ? [
-            {
-              key: item.meta.safe_name,
+      const key = item.meta.safe_name;
+      const colorAngle = getClusterColorAngle(item.computed?.clustering);
+      if (layout.mode === 'attribute-profile') {
+        const heights = layout.profiles.get(key);
+        return heights
+          ? Array.from(heights, (y, axis) => ({
+              key: profilePointKey(key, axis),
               item,
-              x: position.x,
-              y: position.y,
-              colorAngle: getClusterColorAngle(item.computed?.clustering),
-            },
-          ]
-        : [];
+              colorAngle,
+              x: profileX(axis),
+              y,
+            }))
+          : [];
+      }
+      const position = layout.positionByKey.get(key);
+      return position ? [{ key, item, colorAngle, ...position }] : [];
     });
   });
   const indexes = createMemo<FontPointIndexes>(() => {

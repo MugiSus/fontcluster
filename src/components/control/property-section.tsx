@@ -10,6 +10,7 @@ import {
 type ControlPropertySectionProps = {
   title: string;
   isEnabled: boolean;
+  isExpanded?: boolean;
   onEnabledChange: (enabled: boolean) => void;
   executionStep: number | undefined;
   isLast?: boolean;
@@ -17,6 +18,8 @@ type ControlPropertySectionProps = {
 };
 
 export function ControlPropertySection(props: ControlPropertySectionProps) {
+  const isExpanded = () => props.isExpanded ?? props.isEnabled;
+
   return (
     <div class='relative flex flex-col py-2 pl-6'>
       <Show when={!props.isLast}>
@@ -52,7 +55,20 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
           <SwitchThumb />
         </SwitchControl>
       </Switch>
-      <div class='flex flex-col gap-0.5'>{props.children}</div>
+      <div
+        class='grid transition-[grid-template-rows,opacity] duration-200 ease-out'
+        classList={{
+          'grid-rows-[1fr] opacity-100': isExpanded(),
+          'pointer-events-none grid-rows-[0fr] opacity-0': !isExpanded(),
+        }}
+        aria-hidden={!isExpanded()}
+      >
+        <div class='-mx-1 overflow-hidden px-1'>
+          <div class='flex flex-col gap-0.5 pt-0.5 empty:hidden'>
+            {props.children}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

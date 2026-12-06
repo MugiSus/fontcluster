@@ -10,16 +10,20 @@ import {
   type GraphPointData,
   type GraphPointLabel,
   type GraphViewBox,
+  type GraphVisibleBounds,
 } from '@/components/graph/types';
 import { type GraphLayout } from '@/components/graph/layouts/active-graph-layout';
 import { useGraphGlRenderer } from './use-graph-gl-renderer';
 
 interface GraphGlLayerProps {
+  ariaLabel: string | undefined;
   list: FontListController;
   layout: Accessor<GraphLayout | null>;
   size: Accessor<{ width: number; height: number }>;
   viewBox: Accessor<GraphViewBox>;
   zoomFactor: Accessor<number>;
+  zoomBounds: Accessor<GraphVisibleBounds | null>;
+  showCrosshair: Accessor<boolean>;
   points: Accessor<GraphPointData[]>;
   getPointByKey: (key: string) => GraphPointData | undefined;
   filteredKeys: Accessor<Set<string>>;
@@ -27,6 +31,8 @@ interface GraphGlLayerProps {
   selectedDendrogramAnchor: Accessor<DendrogramImageAnchor | null>;
   selectedFamily: Accessor<string | null>;
   visibleDetailKeys: Accessor<Set<string>>;
+  sampleAxisX: Accessor<number | null>;
+  showPoints: Accessor<boolean>;
   showImages: Accessor<boolean>;
   showFontNames: Accessor<boolean>;
   glow: Accessor<boolean>;
@@ -42,8 +48,7 @@ interface GraphGlLayerProps {
 
 /**
  * GPU-rendered graph: hierarchy/scatter backplates, points + glow,
- * selection/family rings and cluster-tinted sample images. Sits behind
- * the SVG, which owns interaction, coordinate transforms and the zoom overlay.
+ * selection/family rings and cluster-tinted sample images. The transparent HTML surface above the canvas receives pointer input.
  */
 export function GraphGlLayer(props: GraphGlLayerProps) {
   let canvas: HTMLCanvasElement | undefined;
@@ -57,13 +62,17 @@ export function GraphGlLayer(props: GraphGlLayerProps) {
     size: () => props.size(),
     viewBox: () => props.viewBox(),
     zoomFactor: () => props.zoomFactor(),
+    zoomBounds: () => props.zoomBounds(),
+    showCrosshair: () => props.showCrosshair(),
     points: () => props.points(),
+    sampleAxisX: () => props.sampleAxisX(),
     getPointByKey: (key) => props.getPointByKey(key),
     filteredKeys: () => props.filteredKeys(),
     selectedKey: () => props.selectedKey(),
     selectedDendrogramAnchor: () => props.selectedDendrogramAnchor(),
     selectedFamily: () => props.selectedFamily(),
     visibleDetailKeys: () => props.visibleDetailKeys(),
+    showPoints: () => props.showPoints(),
     showImages: () => props.showImages(),
     showFontNames: () => props.showFontNames(),
     glow: () => props.glow(),
@@ -79,6 +88,8 @@ export function GraphGlLayer(props: GraphGlLayerProps) {
 
   return (
     <canvas
+      role={props.ariaLabel ? 'img' : undefined}
+      aria-label={props.ariaLabel}
       ref={(element) => (canvas = element)}
       class='pointer-events-none absolute top-0 left-0 text-muted-foreground'
     />

@@ -15,7 +15,6 @@ interface GraphControlsProps {
   showGlow: boolean;
   showList: boolean;
   graphMode: GraphMode;
-  canCycleGraphMode: boolean;
   isFilterOpen: boolean;
   zoomControls: ViewportControls | null;
   onToolModeChange: (mode: GraphToolMode) => void;
@@ -44,7 +43,6 @@ export function GraphControls(props: GraphControlsProps) {
           showGlow={props.showGlow}
           showList={props.showList}
           graphMode={props.graphMode}
-          canCycleGraphMode={props.canCycleGraphMode}
           isFilterOpen={props.isFilterOpen}
           onToolModeChange={props.onToolModeChange}
           onToggleImages={props.onToggleImages}

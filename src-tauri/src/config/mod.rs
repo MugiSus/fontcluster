@@ -353,13 +353,33 @@ pub enum ProgressStage {
 ///
 /// Every field is optional because it is filled in by a different stage; a
 /// font may legitimately have, say, a rendered sample but no clustering yet.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ComputedData {
     /// The text that was actually rendered for this font's sample.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rendered_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub analysis: Option<AnalysisData>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clustering: Option<ClusteringData>,
+}
+
+/// Per-font results produced by the analysis stage.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AnalysisData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attributes: Option<AttributeScores>,
+}
+
+/// Attribute cosine scores derived from a font's analysis embedding.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AttributeScores {
+    /// Built-in FontCLIP attribute scores keyed by attribute id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub default: BTreeMap<String, f32>,
+    /// User-defined prompt scores keyed by prompt string.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub custom: BTreeMap<String, f32>,
 }
 
 /// Per-font results assigned by the clustering stage.
@@ -466,6 +486,38 @@ mod tests {
 
         let parsed: ClusteringConfig = serde_json::from_value(serialized).unwrap();
         assert!(parsed.enable_preprocess_pca);
+    }
+
+    #[test]
+    fn computed_data_roundtrips_analysis_attributes_and_reads_legacy_json() {
+        let legacy: ComputedData =
+            serde_json::from_str(r#"{"rendered_text":"Aa"}"#).expect("legacy computed.json");
+        assert!(legacy.analysis.is_none());
+
+        let mut default_scores = BTreeMap::new();
+        default_scores.insert("angular".to_string(), 0.25);
+        let mut custom_scores = BTreeMap::new();
+        custom_scores.insert("retro poster".to_string(), 0.75);
+        let computed = ComputedData {
+            rendered_text: Some("Aa".to_string()),
+            analysis: Some(AnalysisData {
+                attributes: Some(AttributeScores {
+                    default: default_scores,
+                    custom: custom_scores,
+                }),
+            }),
+            clustering: None,
+        };
+        let value = serde_json::to_value(&computed).unwrap();
+        assert_eq!(value["analysis"]["attributes"]["default"]["angular"], 0.25);
+        assert_eq!(
+            value["analysis"]["attributes"]["custom"]["retro poster"],
+            0.75
+        );
+        let parsed: ComputedData = serde_json::from_value(value).unwrap();
+        let attrs = parsed.analysis.unwrap().attributes.unwrap();
+        assert_eq!(attrs.default.get("angular"), Some(&0.25));
+        assert_eq!(attrs.custom.get("retro poster"), Some(&0.75));
     }
 }
 

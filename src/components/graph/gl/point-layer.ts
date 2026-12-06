@@ -1,7 +1,9 @@
 import { type Accessor, createEffect, onCleanup, untrack } from 'solid-js';
 import {
   AddEquation,
+  BufferAttribute,
   BufferGeometry,
+  type Color,
   CustomBlending,
   Float32BufferAttribute,
   NormalBlending,
@@ -43,8 +45,8 @@ export interface PointLayerProps {
   activePredicate: Accessor<(point: GraphPointData) => boolean>;
   /** Extra per-point opacity multiplier; defaults to fully opaque. */
   opacityForPoint?: Accessor<(point: GraphPointData) => number>;
-  /** Keys whose primitive presentation enables the sharp core dot. */
-  coreVisibleKeys: Accessor<Set<string>>;
+  /** Points obscured by a sample. Halo-only layers omit this input. */
+  coreHiddenKeys?: Accessor<Set<string>>;
   /** Device pixel ratio; sprite size = CSS px × this. */
   pixelRatio: Accessor<number>;
   /** The glow buffer's resolution scale (applied to the halo sprite in-shader). */
@@ -132,6 +134,9 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
   halo.frustumCulled = false;
   halo.renderOrder = 0;
 
+  let indexByKey = new Map<string, number>();
+  let hiddenKeys: ReadonlySet<string> = new Set();
+
   /**
    * Rebuilds the position buffer for a new point set and allocates the color /
    * state buffers (filled by setColors / setActiveState). Resets color and state
@@ -139,8 +144,11 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
    */
   const setPoints = (pointData: GraphPointData[]) => {
     const count = pointData.length;
+    indexByKey = new Map();
+    hiddenKeys = new Set();
     const positions = new Float32Array(count * 3);
     for (const [index, point] of pointData.entries()) {
+      indexByKey.set(point.key, index);
       positions[index * 3] = point.x;
       // Graph space is y-down; negate so the world is y-up for the camera.
       positions[index * 3 + 1] = -point.y;
@@ -164,7 +172,10 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
     );
     geometry.setAttribute(
       'aCoreVisible',
-      new Float32BufferAttribute(new Float32Array(count), 1),
+      new Float32BufferAttribute(
+        new Float32Array(count).fill(props.coreHiddenKeys ? 1 : 0),
+        1,
+      ),
     );
     geometry.setDrawRange(0, count);
   };
@@ -176,11 +187,16 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
     if (!attribute || attribute.count !== pointData.length) return;
 
     const colors = attribute.array as Float32Array;
+    const palette = new Map<number | undefined, Color>();
     for (const [index, point] of pointData.entries()) {
-      const color = getClusterColor({
-        angle: point.colorAngle,
-        colorSpace: props.colorSpace,
-      });
+      let color = palette.get(point.colorAngle);
+      if (!color) {
+        color = getClusterColor({
+          angle: point.colorAngle,
+          colorSpace: props.colorSpace,
+        });
+        palette.set(point.colorAngle, color);
+      }
       colors[index * 3] = color.r;
       colors[index * 3 + 1] = color.g;
       colors[index * 3 + 2] = color.b;
@@ -221,19 +237,28 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
   };
 
   /** Applies the already-derived per-point core visibility primitive. */
-  const setCoreVisibility = (
-    pointData: GraphPointData[],
-    coreVisibleKeys: Set<string>,
-  ) => {
-    const attribute = geometry.getAttribute('aCoreVisible');
-    // Guard against running before the matching geometry has been built.
-    if (!attribute || attribute.count !== pointData.length) return;
-
-    const flags = attribute.array as Float32Array;
-    for (const [index, point] of pointData.entries()) {
-      flags[index] = coreVisibleKeys.has(point.key) ? 1 : 0;
+  const setCoreVisibility = (next: ReadonlySet<string> | undefined) => {
+    if (!next) return;
+    const attribute = geometry.attributes['aCoreVisible'];
+    if (!(attribute instanceof BufferAttribute)) return;
+    for (const key of hiddenKeys) {
+      if (next.has(key)) continue;
+      const index = indexByKey.get(key);
+      if (index !== undefined) {
+        attribute.setX(index, 1);
+        attribute.addUpdateRange(index, 1);
+      }
     }
-    attribute.needsUpdate = true;
+    for (const key of next) {
+      if (hiddenKeys.has(key)) continue;
+      const index = indexByKey.get(key);
+      if (index !== undefined) {
+        attribute.setX(index, 0);
+        attribute.addUpdateRange(index, 1);
+      }
+    }
+    hiddenKeys = next;
+    if (attribute.updateRanges.length) attribute.needsUpdate = true;
   };
 
   // Geometry (point set changed). setPoints reallocates the color/state buffers
@@ -249,7 +274,7 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
       setColors(pointData);
       setActiveState(pointData, props.activePredicate());
       setOpacity(pointData, props.opacityForPoint?.() ?? FULL_OPACITY);
-      setCoreVisibility(pointData, props.coreVisibleKeys());
+      setCoreVisibility(props.coreHiddenKeys?.());
     });
     props.requestRender();
   });
@@ -269,7 +294,7 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
   // Per-point core visibility is already resolved by the presentation owner;
   // the glow remains independent because only the core shader reads it.
   createEffect(() => {
-    setCoreVisibility(props.points(), props.coreVisibleKeys());
+    setCoreVisibility(props.coreHiddenKeys?.());
     props.requestRender();
   });
 
