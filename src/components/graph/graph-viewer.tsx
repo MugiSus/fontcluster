@@ -1,7 +1,22 @@
 import { useFontList } from '@/components/list/use-font-list';
 import { GraphListOverlay } from '@/components/list/graph-list-overlay';
-import { Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
-import { CircleSlash2Icon, LoaderIcon } from 'lucide-solid';
+import {
+  Match,
+  Show,
+  Switch,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+} from 'solid-js';
+import {
+  ChartScatterIcon,
+  ChartSplineIcon,
+  CircleSlash2Icon,
+  GitForkIcon,
+  LoaderIcon,
+  WaypointsIcon,
+} from 'lucide-solid';
 import { useI18n } from '@/i18n';
 import { appState } from '@/store';
 import { type FontItem, type RenderFontPreview } from '@/types/font';
@@ -438,8 +453,12 @@ export function GraphViewer(props: GraphViewerProps) {
     }
   };
 
+  const hasDisplayData = createMemo(
+    () => Object.keys(appState.fonts.displayData).length > 0,
+  );
+
   const emptyStateMessage = createMemo(() => {
-    if (Object.keys(appState.fonts.displayData).length === 0) {
+    if (!hasDisplayData()) {
       return {
         title: t.graph.emptyState.title(),
         hint: t.graph.emptyState.hint(),
@@ -486,10 +505,30 @@ export function GraphViewer(props: GraphViewerProps) {
           <Show
             when={appState.ui.isSessionLoading}
             fallback={
-              <div class='flex size-full flex-col items-center justify-center text-sm text-muted-foreground'>
-                <CircleSlash2Icon class='mb-4 size-6' />
-                <h2>{emptyStateMessage().title}</h2>
-                <p class='text-xs'>{emptyStateMessage().hint}</p>
+              <div class='flex size-full flex-col items-center justify-center gap-1.5 text-center text-sm text-muted-foreground'>
+                <div class='mb-2.5'>
+                  <Switch fallback={<CircleSlash2Icon class='size-6' />}>
+                    <Match when={!hasDisplayData()}>
+                      <CircleSlash2Icon class='size-6' />
+                    </Match>
+                    <Match when={appState.ui.graphMode === 'attribute-profile'}>
+                      <ChartSplineIcon class='size-6' />
+                    </Match>
+                    <Match when={appState.ui.graphMode === 'scatter-plot'}>
+                      <ChartScatterIcon class='size-6' />
+                    </Match>
+                    <Match when={appState.ui.graphMode === 'horizontal-tree'}>
+                      <GitForkIcon class='size-6 -rotate-90' />
+                    </Match>
+                    <Match when={appState.ui.graphMode === 'radial-tree'}>
+                      <WaypointsIcon class='size-6' />
+                    </Match>
+                  </Switch>
+                </div>
+                <h2 class='leading-relaxed'>{emptyStateMessage().title}</h2>
+                <p class='text-xs leading-relaxed'>
+                  {emptyStateMessage().hint}
+                </p>
               </div>
             }
           >

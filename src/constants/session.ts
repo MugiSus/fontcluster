@@ -97,7 +97,7 @@ export const FONTCLIP_PRECISION_MODELS = [
 ];
 
 export const DEFAULT_VECTORIZING_CONFIG: VectorizingOptions = {
-  model_id: FONTCLIP_PRECISION_MODELS[0]!,
+  model_id: 'fontclip-vit-b32-int8-v2',
 };
 
 export const DEFAULT_ANALYSIS_CONFIG: AnalysisOptions = {

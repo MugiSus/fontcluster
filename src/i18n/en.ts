@@ -28,7 +28,7 @@ export const en = {
     retry: 'Try again',
   },
   panels: {
-    control: 'control',
+    control: 'cockpit',
     list: 'list',
     close: 'Close {{title}} panel',
     open: 'Open {{title}} panel',

@@ -16,9 +16,9 @@ export const ja: Dictionary = {
     retry: '再試行',
   },
   panels: {
-    control: '制御',
+    control: 'コックピット',
     list: 'リスト',
-    close: '{{title}}を閉じる',
+    close: '{{title}}をしまう',
     open: '{{title}}を開く',
   },
   controlPanel: {
@@ -111,9 +111,9 @@ export const ja: Dictionary = {
       removeCustom: '{{name}} を削除',
     },
     sections: {
-      render: '描画',
-      vectorize: 'ベクトル化',
-      analyze: '属性分析',
+      render: 'レンダリング',
+      vectorize: 'ベクタライズ',
+      analyze: 'アナライズ',
       cluster: 'クラスタリング',
     },
     fontSets: {
@@ -155,13 +155,14 @@ export const ja: Dictionary = {
     emptyState: {
       title: 'データがありません',
       hint: '処理を完了するとここにグラフが表示されます',
-      attributeProfileTitle: '属性の平行座標を表示できません',
+      attributeProfileTitle: 'アナライズが完了していません',
       attributeProfileHint:
-        'このセッションを再計算すると、属性の平行座標を表示できます',
-      scatterPlotTitle: '散布図を表示できません',
-      scatterPlotHint: 'このセッションを再計算すると、散布図を表示できます',
-      treeTitle: '樹形図を表示できません',
-      treeHint: 'このセッションを再計算すると、樹形図を表示できます',
+        'コックピットでアナライズを実行するとグラフが表示されます',
+      scatterPlotTitle: 'クラスタリングが完了していません',
+      scatterPlotHint:
+        'コックピットでクラスタリングを実行するとグラフが表示されます',
+      treeTitle: 'クラスタリングが完了していません',
+      treeHint: 'コックピットでクラスタリングを実行するとグラフが表示されます',
     },
     selectedFontActions: {
       copy: 'コピー',

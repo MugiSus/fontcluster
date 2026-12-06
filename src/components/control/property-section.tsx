@@ -25,7 +25,7 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
   return (
     <li
       data-active={props.willRun ? '' : undefined}
-      class='group/stage relative shrink-0 before:pointer-events-none before:absolute before:top-5 before:-bottom-5 before:left-1.5 before:w-px before:-translate-x-1/2 before:bg-border last:grow last:before:-bottom-2 data-active:before:bg-foreground motion-safe:data-active:before:transition-colors'
+      class='group/stage relative shrink-0 before:pointer-events-none before:absolute before:top-5 before:-bottom-5 before:left-1.5 before:w-px before:-translate-x-1/2 before:bg-border last:grow last:pb-2 last:before:bottom-0 data-active:before:bg-foreground motion-safe:data-active:before:transition-colors'
     >
       <span
         aria-hidden='true'
