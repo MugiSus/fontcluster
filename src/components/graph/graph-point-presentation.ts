@@ -37,10 +37,11 @@ export function deriveGraphPointPresentations(
   options: GraphPointPresentationOptions,
 ): GraphPointPresentation[] {
   return options.points.map((point) => {
-    const showSample =
-      options.showSamples &&
-      (options.sampleAxisX === null || point.x === options.sampleAxisX) &&
-      options.visibleDetailKeys.has(point.key);
+    const isOnDetailAxis =
+      options.sampleAxisX === null || point.x === options.sampleAxisX;
+    const isVisibleDetail =
+      isOnDetailAxis && options.visibleDetailKeys.has(point.key);
+    const showSample = options.showSamples && isVisibleDetail;
     let emphasis: GraphPointEmphasis =
       options.selectedFamilyName === point.item.meta.family_name
         ? 'family'
@@ -54,7 +55,7 @@ export function deriveGraphPointPresentations(
     return {
       point,
       showSample,
-      showLabel: options.showLabels && options.visibleDetailKeys.has(point.key),
+      showLabel: options.showLabels && isVisibleDetail,
       showCore: !showSample,
       isActive: options.activeKeys.has(point.item.meta.safe_name),
       emphasis,

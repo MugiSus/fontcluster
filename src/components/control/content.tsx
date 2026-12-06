@@ -120,6 +120,15 @@ function parseRenderingConfig(formdata: FormData): RenderingOptions {
   };
 }
 
+function parseFormNumber(
+  value: FormDataEntryValue | null,
+  fallback: number,
+): number {
+  if (typeof value !== 'string' || value.trim() === '') return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
 /**
  * Reads the clustering inputs off the submitted form into a
  * {@link ClusteringOptions}, defaulting each field the same way
@@ -144,12 +153,14 @@ function parseClusteringConfig(
     preprocessing_dimensions:
       Number(formdata.get('clustering-preprocessing-dimensions')) ||
       savedConfig.preprocessing_dimensions,
-    distance_threshold:
-      Number(formdata.get('clustering-distance-threshold')) ||
+    distance_threshold: parseFormNumber(
+      formdata.get('clustering-distance-threshold'),
       DEFAULT_CLUSTERING_CONFIG.distance_threshold,
-    target_cluster_count:
-      Number(formdata.get('clustering-target-cluster-count')) ||
+    ),
+    target_cluster_count: parseFormNumber(
+      formdata.get('clustering-target-cluster-count'),
       DEFAULT_CLUSTERING_CONFIG.target_cluster_count,
+    ),
   };
 }
 

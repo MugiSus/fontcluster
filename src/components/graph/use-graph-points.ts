@@ -77,8 +77,9 @@ export function useGraphPoints(props: UseGraphPointsProps) {
     if (!bounds || (!props.showImages() && !props.showFontNames()))
       return new Set<string>();
     const axis = sampleAxisX();
-    // With labels off, only grid sites next to the image axis can contribute.
-    const isAxisOnly = axis !== null && !props.showFontNames();
+    // In attribute-profile mode, both sample images and font-name labels
+    // appear only along the active center axis.
+    const isAxisOnly = axis !== null;
     if (isAxisOnly && (axis < bounds.minX || axis > bounds.maxX))
       return new Set<string>();
     return index.getVisibleDetailKeys(
