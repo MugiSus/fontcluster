@@ -271,7 +271,7 @@ export function GraphViewer(props: GraphViewerProps) {
             x: point.x,
             y: point.y,
             orientation: 'angled',
-            angle: -Math.PI / 4,
+            angle: -Math.PI / 6,
             colorAngle: point.colorAngle,
           });
       }

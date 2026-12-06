@@ -60,7 +60,13 @@ export interface ImageLayerProps {
   /** Schedules a repaint of the (on-demand) render loop. */
   requestRender: () => void;
   onLayout?:
-    | ((key: string, width: number, height: number, ready: boolean) => void)
+    | ((
+        key: string,
+        width: number,
+        height: number,
+        ready: boolean,
+        cssWidth: number,
+      ) => void)
     | undefined;
 }
 
@@ -133,6 +139,7 @@ export function createImageLayer(props: ImageLayerProps): Object3D {
       width * zoom,
       height * zoom,
       entry.material.uniforms['uMap']!.value !== null,
+      width,
     );
   };
 

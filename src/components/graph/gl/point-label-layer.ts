@@ -1,4 +1,4 @@
-import { type Accessor, createEffect, onCleanup } from 'solid-js';
+import { type Accessor, createEffect, onCleanup, untrack } from 'solid-js';
 import {
   Color,
   DoubleSide,
@@ -30,6 +30,10 @@ const FONT_SIZE_PX = 10;
 const MARGIN_PX = 6;
 /** Fixed extra screen-px gap while sample images are shown. */
 const SAMPLE_IMAGE_EXTRA_GAP_PX = 12;
+/** Screen px between a sample image's right edge and a rightward label. */
+const SAMPLE_IMAGE_RIGHTWARD_GAP_PX = 8;
+/** Screen px between a sample image's right edge and an angled label anchor. */
+const SAMPLE_IMAGE_ANGLED_GAP_PX = 12;
 
 export interface PointLabelLayerProps {
   /** The point labels to draw (see {@link GraphPointLabel}). */
@@ -65,7 +69,15 @@ export interface PointLabelLayerProps {
  * selection, filtering, thinning, or toolbar state. The render loop owns the
  * layer's visibility across the glow passes.
  */
-export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
+export interface PointLabelLayer {
+  readonly group: Object3D;
+  /** Updates the rendered CSS-pixel width of a sample image for rightward label clearance. */
+  setSampleWidth: (key: string, widthPx: number, ready: boolean) => void;
+}
+
+export function createPointLabelLayer(
+  props: PointLabelLayerProps,
+): PointLabelLayer {
   // Troika derives its SDF/batching shader from this material. Its member-color
   // transport stores encoded RGB bytes, so decode them into Three's matching
   // linear working space before the standard renderer output transform.
@@ -95,6 +107,74 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
   /** Member pool keyed by the font key, so changing layout-specific label
    *  order never assigns another font's text geometry to an existing member. */
   const members = new Map<string, Text>();
+  const labelsByKey = new Map<string, GraphPointLabel>();
+  /** Fitted CSS-pixel widths reported by the sample image layer once textures load. */
+  const sampleWidthsPx = new Map<string, number>();
+
+  const positionMember = (
+    label: GraphPointLabel,
+    member: Text,
+    zoom: number,
+    presentations: ReadonlyMap<string, GraphPointPresentation>,
+  ) => {
+    const blockBounds = member.textRenderInfo?.blockBounds;
+    const hasImageBox = presentations.get(label.key)?.showSample ?? false;
+    const position = label;
+
+    if (label.orientation === 'radial') {
+      const gap =
+        (MARGIN_PX +
+          (hasImageBox ? SAMPLE_IMAGE_EXTRA_GAP_PX : 0) +
+          (blockBounds ? (blockBounds[2] - blockBounds[0]) / 2 : 0)) *
+        zoom;
+      const isFlipped = Math.cos(label.angle) < 0;
+      member.position.set(
+        position.x + Math.cos(label.angle) * gap,
+        -(position.y + Math.sin(label.angle) * gap),
+        0,
+      );
+      member.rotation.z = isFlipped ? Math.PI - label.angle : -label.angle;
+    } else if (label.orientation === 'angled') {
+      const sampleWidthPx = hasImageBox
+        ? (sampleWidthsPx.get(label.key) ?? SAMPLE_IMAGE_BOX_HEIGHT_PX)
+        : 0;
+      const clearancePx = hasImageBox
+        ? sampleWidthPx / 2 + SAMPLE_IMAGE_ANGLED_GAP_PX
+        : MARGIN_PX;
+      const halfTextWidth =
+        (blockBounds ? (blockBounds[2] - blockBounds[0]) / 2 : 0) * zoom;
+      const anchorX = position.x + clearancePx * zoom;
+      const isFlipped = Math.cos(label.angle) < 0;
+      member.position.set(
+        anchorX + Math.cos(label.angle) * halfTextWidth,
+        -(position.y + Math.sin(label.angle) * halfTextWidth),
+        0,
+      );
+      member.rotation.z = isFlipped ? Math.PI - label.angle : -label.angle;
+    } else if (label.orientation === 'rightward') {
+      const sampleWidthPx = hasImageBox
+        ? (sampleWidthsPx.get(label.key) ?? SAMPLE_IMAGE_BOX_HEIGHT_PX)
+        : 0;
+      const clearancePx = hasImageBox
+        ? sampleWidthPx / 2 + SAMPLE_IMAGE_RIGHTWARD_GAP_PX
+        : MARGIN_PX;
+      const gap =
+        (clearancePx +
+          (blockBounds ? (blockBounds[2] - blockBounds[0]) / 2 : 0)) *
+        zoom;
+      member.position.set(position.x + gap, -position.y, 0);
+      member.rotation.z = 0;
+    } else {
+      const gap =
+        (MARGIN_PX +
+          (hasImageBox ? SAMPLE_IMAGE_BOX_HEIGHT_PX / 2 : 0) +
+          (blockBounds ? (blockBounds[3] - blockBounds[1]) / 2 : 0)) *
+        zoom;
+      member.position.set(position.x, -(position.y + gap), 0);
+      member.rotation.z = 0;
+    }
+    member.scale.set(zoom, zoom, 1);
+  };
 
   /**
    * Applies layout-specific alignment as member transforms. Every glyph block
@@ -110,43 +190,31 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
     for (const label of props.labels()) {
       const member = members.get(label.key);
       if (!member) continue;
-      const blockBounds = member.textRenderInfo?.blockBounds;
-      const hasImageBox = presentations.get(label.key)?.showSample ?? false;
-      const position = label;
-
-      if (label.orientation === 'radial' || label.orientation === 'angled') {
-        const gap =
-          (MARGIN_PX +
-            (hasImageBox ? SAMPLE_IMAGE_EXTRA_GAP_PX : 0) +
-            (blockBounds ? (blockBounds[2] - blockBounds[0]) / 2 : 0)) *
-          zoom;
-        const isFlipped = Math.cos(label.angle) < 0;
-        member.position.set(
-          position.x + Math.cos(label.angle) * gap,
-          -(position.y + Math.sin(label.angle) * gap),
-          0,
-        );
-        member.rotation.z = isFlipped ? Math.PI - label.angle : -label.angle;
-      } else if (label.orientation === 'rightward') {
-        const gap =
-          (MARGIN_PX +
-            // set to be SAMPLE_IMAGE_BOX_HEIGHT_PX, intentionally. temporary.
-            (hasImageBox ? SAMPLE_IMAGE_BOX_HEIGHT_PX / 2 : 0) +
-            (blockBounds ? (blockBounds[2] - blockBounds[0]) / 2 : 0)) *
-          zoom;
-        member.position.set(position.x + gap, -position.y, 0);
-        member.rotation.z = 0;
-      } else {
-        const gap =
-          (MARGIN_PX +
-            (hasImageBox ? SAMPLE_IMAGE_BOX_HEIGHT_PX / 2 : 0) +
-            (blockBounds ? (blockBounds[3] - blockBounds[1]) / 2 : 0)) *
-          zoom;
-        member.position.set(position.x, -(position.y + gap), 0);
-        member.rotation.z = 0;
-      }
-      member.scale.set(zoom, zoom, 1);
+      positionMember(label, member, zoom, presentations);
     }
+    props.requestRender();
+  };
+
+  const setSampleWidth = (key: string, widthPx: number, ready: boolean) => {
+    const previous = sampleWidthsPx.get(key);
+    if (!ready) {
+      if (previous === undefined) return;
+      sampleWidthsPx.delete(key);
+    } else {
+      if (previous === widthPx) return;
+      sampleWidthsPx.set(key, widthPx);
+    }
+    const label = labelsByKey.get(key);
+    const member = members.get(key);
+    if (
+      !label ||
+      !member ||
+      (label.orientation !== 'rightward' && label.orientation !== 'angled')
+    )
+      return;
+    untrack(() => {
+      positionMember(label, member, props.zoom(), props.presentations());
+    });
     props.requestRender();
   };
 
@@ -163,6 +231,7 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
     let shouldSync = false;
 
     const labelKeys = new Set(labels.map((label) => label.key));
+    labelsByKey.clear();
     for (const [key, member] of members) {
       if (labelKeys.has(key)) continue;
       batched.removeText(member);
@@ -172,6 +241,7 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
     }
 
     for (const label of labels) {
+      labelsByKey.set(label.key, label);
       let member = members.get(label.key);
       if (!member) {
         member = new Text();
@@ -216,9 +286,11 @@ export function createPointLabelLayer(props: PointLabelLayerProps): Object3D {
   onCleanup(() => {
     batched.removeEventListener('synccomplete', updateMemberTransforms);
     for (const member of members.values()) member.dispose();
+    labelsByKey.clear();
+    sampleWidthsPx.clear();
     labelBaseMaterial.dispose();
     batched.dispose();
   });
 
-  return batched;
+  return { group: batched, setSampleWidth };
 }

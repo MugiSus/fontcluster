@@ -182,7 +182,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       profileAxes.positionLabels(camera, props.zoomFactor());
       scatterGridLayer.positionLabels(camera, props.zoomFactor());
       pointLayer.core.visible = props.showPoints();
-      pointLabelLayer.visible = hasVisiblePointLabels();
+      pointLabelLayer.group.visible = hasVisiblePointLabels();
 
       if (props.glow()) {
         renderer.setRenderTarget(compositor.target);
@@ -465,6 +465,9 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       sampleImageUrl: props.sampleImageUrl,
       zoom: props.zoomFactor,
       requestRender: scheduleRender,
+      onLayout: (key, _width, _height, ready, cssWidth) => {
+        pointLabelLayer.setSampleWidth(key, cssWidth, ready);
+      },
     });
     const fontListLayer = createFontListLayer({
       list: props.list,
@@ -523,7 +526,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     foreground.add(
       profileAxes.group,
       profileCurves.group,
-      pointLabelLayer,
+      pointLabelLayer.group,
       pointLayer.core,
       ringLayer,
       imageLayer,

@@ -14,7 +14,7 @@ import { type ClusteringData } from '@/types/font';
 // In culori's SDR scale, white sits at Jz ≈ 0.222.
 const CLUSTER_JZ = 0.155;
 const CLUSTER_CZ = 0.135;
-const CLUSTER_LABEL_JZ_DARK = 0.12;
+const CLUSTER_LABEL_JZ_DARK = 0.145;
 const CLUSTER_LABEL_JZ_LIGHT = 0.1;
 const CLUSTER_LABEL_CZ = 0.135;
 const UNCLUSTERED_CSS = 'rgb(113 113 122)';
