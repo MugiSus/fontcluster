@@ -21,8 +21,8 @@ import {
 import { useI18n } from '@/i18n';
 
 type GenerateButtonProps = {
-  isDisabled?: boolean;
-  hasSession: boolean;
+  onOpenChange: (open: boolean) => void;
+  canRun: (mode: ProcessingRunMode) => boolean;
   hasEnabledStages: boolean;
   primaryMode: Extract<ProcessingRunMode, 'in_place_changed' | 'fresh'>;
   onSelect: (mode: ProcessingRunMode) => void;
@@ -44,7 +44,7 @@ export function GenerateButton(props: GenerateButtonProps) {
         <TooltipTrigger
           as={Button<'button'>}
           type='button'
-          disabled={props.isDisabled || !props.hasEnabledStages}
+          disabled={!props.hasEnabledStages || !props.canRun(props.primaryMode)}
           variant='outline'
           size='sm'
           class='relative flex min-w-0 flex-1 items-center gap-2 rounded-l-full rounded-r-none border-r-0 text-sm font-black tabular-nums shadow-xs'
@@ -61,11 +61,11 @@ export function GenerateButton(props: GenerateButtonProps) {
         </TooltipContent>
       </Tooltip>
 
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={props.onOpenChange}>
         <DropdownMenuTrigger
           as={Button<'button'>}
           type='button'
-          disabled={props.isDisabled}
+          disabled={!props.canRun('fresh') && !props.canRun('in_place_changed')}
           variant='outline'
           size='sm'
           aria-label={t.controlPanel.generateModes.open()}
@@ -75,20 +75,23 @@ export function GenerateButton(props: GenerateButtonProps) {
         </DropdownMenuTrigger>
         <DropdownMenuContent class='w-72 p-1'>
           <DropdownMenuItem
-            disabled={!props.hasSession || !props.hasEnabledStages}
+            disabled={!props.canRun('in_place_changed')}
             onSelect={() => select('in_place_changed')}
           >
             <RefreshCwIcon class='size-4' />
             {t.controlPanel.generateModes.inPlaceChanged()}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={!props.hasSession || !props.hasEnabledStages}
+            disabled={!props.canRun('duplicate_changed')}
             onSelect={() => select('duplicate_changed')}
           >
             <CopyPlusIcon class='size-4' />
             {t.controlPanel.generateModes.duplicateChanged()}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => select('fresh')}>
+          <DropdownMenuItem
+            disabled={!props.canRun('fresh')}
+            onSelect={() => select('fresh')}
+          >
             <PlusIcon class='size-4' />
             {t.controlPanel.generateModes.fresh()}
           </DropdownMenuItem>

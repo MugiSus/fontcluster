@@ -184,7 +184,9 @@ function haveSameEnabledAttributeSet(
  * backend responsibilities. The catalog supplies the explicit download link;
  * jobs verify the installation only when they reach a stage needing the model.
  */
-export function ControlContent() {
+export function ControlContent(props: {
+  onPopupOpenChange: (open: boolean) => void;
+}) {
   const { t, locale } = useI18n();
   const {
     catalog,
@@ -260,6 +262,7 @@ export function ControlContent() {
     `${appState.session.session_id}:${appState.session.modified_at}`;
   createEffect(
     on(sessionKey, () => {
+      props.onPopupOpenChange(false);
       setIsRenderingEnabled(false);
       setIsVectorizingEnabled(false);
       setIsAnalysisEnabled(false);
@@ -310,6 +313,7 @@ export function ControlContent() {
     ProcessingRunMode,
     'in_place_changed' | 'fresh'
   > =>
+    appState.session.session_id &&
     !isRenderingEnabled() &&
     (isVectorizingEnabled() || isAnalysisEnabled() || isClusteringEnabled())
       ? 'in_place_changed'
@@ -368,17 +372,22 @@ export function ControlContent() {
       ),
   );
   const modelLabel = (id: string) => modelById().get(id)?.name ?? id;
-  const modelToDownload = createMemo(() => {
-    if (catalog.error) return undefined;
-    const targetId = isVectorizingEnabled()
+  const modelIdFor = (mode: ProcessingRunMode) =>
+    isVectorizingEnabled()
       ? draftModelId()
-      : primaryMode() === 'fresh'
+      : mode === 'fresh'
         ? DEFAULT_VECTORIZING_CONFIG.model_id
         : (appState.session.algorithm.vectorizing?.model_id ??
           DEFAULT_VECTORIZING_CONFIG.model_id);
-    const model = catalog()?.models.find((entry) => entry.id === targetId);
+  const modelToDownload = createMemo(() => {
+    const model = modelById().get(modelIdFor(primaryMode()));
     return model?.availability === 'not_downloaded' ? model : undefined;
   });
+  const canRun = (mode: ProcessingRunMode) =>
+    !isRunCooldown() &&
+    (mode === 'fresh' ||
+      (Boolean(appState.session.session_id) && hasEnabledStages())) &&
+    modelById().get(modelIdFor(mode))?.availability === 'available';
 
   const handleSubmit = (e: Event) => {
     e.preventDefault();
@@ -390,8 +399,8 @@ export function ControlContent() {
    * selected session mode. Model installation is checked by the backend at
    * analysis time, independently of catalog availability in the UI.
    */
-  const handleRun = async (requestedMode: ProcessingRunMode) => {
-    if (isRunCooldown() || !formRef) return;
+  const handleRun = async (runMode: ProcessingRunMode) => {
+    if (!canRun(runMode) || !formRef) return;
 
     const formdata = new FormData(formRef);
     const rendering = isRenderingEnabled()
@@ -401,14 +410,7 @@ export function ControlContent() {
       ? parseClusteringConfig(formdata, appState.session.algorithm.clustering)
       : appState.session.algorithm.clustering;
     const currentSessionId = appState.session.session_id || undefined;
-    const runMode: ProcessingRunMode =
-      requestedMode !== 'fresh' && !currentSessionId ? 'fresh' : requestedMode;
-    const vectorizing = isVectorizingEnabled()
-      ? { model_id: draftModelId() }
-      : runMode === 'fresh'
-        ? DEFAULT_VECTORIZING_CONFIG
-        : (appState.session.algorithm.vectorizing ??
-          DEFAULT_VECTORIZING_CONFIG);
+    const vectorizing = { model_id: modelIdFor(runMode) };
     const analysis = isAnalysisEnabled()
       ? { attributes: draftAttributes() }
       : (appState.session.algorithm.analysis ?? DEFAULT_ANALYSIS_CONFIG);
@@ -474,7 +476,7 @@ export function ControlContent() {
       class='flex h-full min-h-0 flex-1 flex-col'
     >
       <Show when={sessionKey()} keyed>
-        <div class='flex min-h-0 flex-1 grow flex-col overflow-y-scroll px-4 py-3'>
+        <div class='flex min-h-0 flex-1 grow flex-col justify-start overflow-y-scroll px-4 py-3 contain-strict'>
           <ControlPropertySection
             title={t.controlPanel.sections.render()}
             isEnabled={isRenderingEnabled()}
@@ -482,6 +484,7 @@ export function ControlContent() {
             executionStep={stepNumber('render')}
           >
             <Select
+              onOpenChange={props.onPopupOpenChange}
               name='rendering-font-set'
               disabled={!isRenderingEnabled()}
               options={FONT_SET_KEYS}
@@ -559,6 +562,7 @@ export function ControlContent() {
             executionStep={stepNumber('vectorize')}
           >
             <Select
+              onOpenChange={props.onPopupOpenChange}
               name='vectorizing-model-id'
               disabled={!isVectorizingEnabled()}
               options={FONTCLIP_PRECISION_MODELS}
@@ -609,7 +613,7 @@ export function ControlContent() {
                 <Button
                   type='button'
                   variant='link'
-                  class='h-auto justify-start px-0 py-1 text-xs'
+                  class='h-auto cursor-pointer justify-center px-0 py-1 text-xs'
                   disabled={isDownloading()}
                   onClick={() => {
                     void download(model().id).catch((error) => {
@@ -676,6 +680,7 @@ export function ControlContent() {
             isLast
           >
             <Select
+              onOpenChange={props.onPopupOpenChange}
               name='clustering-source'
               disabled={!isClusteringEnabled()}
               options={[...CLUSTERING_SOURCES]}
@@ -701,6 +706,7 @@ export function ControlContent() {
               <SelectContent />
             </Select>
             <Select
+              onOpenChange={props.onPopupOpenChange}
               name='clustering-method'
               disabled={!isClusteringEnabled()}
               options={
@@ -773,8 +779,8 @@ export function ControlContent() {
 
       <div class='relative border-t p-4'>
         <GenerateButton
-          isDisabled={isRunCooldown()}
-          hasSession={Boolean(appState.session.session_id)}
+          onOpenChange={props.onPopupOpenChange}
+          canRun={canRun}
           hasEnabledStages={hasEnabledStages()}
           primaryMode={primaryMode()}
           onSelect={(mode) => void handleRun(mode)}

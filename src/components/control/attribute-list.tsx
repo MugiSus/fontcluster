@@ -6,7 +6,7 @@ import {
   DragDropSensors,
   DragOverlay,
   SortableProvider,
-  transformStyle,
+  maybeTransformStyle,
   type DragEvent,
 } from '@thisbeyond/solid-dnd';
 import {
@@ -61,8 +61,8 @@ function SortableAttributeRow(props: SortableAttributeRowProps) {
     <ListboxPrimitive.Item
       item={props.item}
       ref={sortable.ref}
-      style={transformStyle(sortable.transform)}
-      class='flex h-7 items-center gap-1.5 rounded-sm px-1 text-xs transition-colors outline-none data-selected:bg-muted'
+      style={maybeTransformStyle(sortable.transform)}
+      class='flex h-7 items-center gap-1.5 rounded-sm px-1 text-xs transition-colors outline-none [content-visibility:auto] data-selected:bg-muted'
       classList={{
         'opacity-30': sortable.isActiveDraggable,
       }}
@@ -74,6 +74,7 @@ function SortableAttributeRow(props: SortableAttributeRowProps) {
       >
         <button
           type='button'
+          data-corvu-no-drag
           disabled={props.isDisabled}
           aria-label={t.controlPanel.attributes.dragHandle({
             name: props.label,
