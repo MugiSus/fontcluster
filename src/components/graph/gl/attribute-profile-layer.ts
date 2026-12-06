@@ -43,6 +43,7 @@ function createCurveStrip() {
 
 export function createAttributeProfileLayer(props: {
   camera: OrthographicCamera;
+  glow: Accessor<boolean>;
   selectedKey: Accessor<string | null>;
   layout: Accessor<AttributeProfileLayout | null>;
   filteredKeys: Accessor<Set<string>>;
@@ -57,6 +58,7 @@ export function createAttributeProfileLayer(props: {
     uniforms: {
       spanWidth: { value: 1 },
       lineWidth: { value: 1 },
+      glowRadius: { value: 0 },
       opacity: { value: UNSELECTED_OPACITY },
       unitsPerPixel: { value: 1 },
     },
@@ -181,6 +183,9 @@ export function createAttributeProfileLayer(props: {
   });
   createEffect(() => {
     const zoom = props.unitsPerPixel();
+    const radius = props.glow() ? 16 : 0;
+    material.uniforms['glowRadius']!.value = radius;
+    highlightMaterial.uniforms['glowRadius']!.value = radius;
     material.uniforms['unitsPerPixel']!.value = zoom;
     highlightMaterial.uniforms['unitsPerPixel']!.value = zoom;
   });

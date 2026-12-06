@@ -24,7 +24,6 @@ import { CircleAlertIcon, CircleArrowDownIcon, TypeIcon } from 'lucide-solid';
 import { Button } from '@/components/ui/button';
 import { WeightSelector } from '@/components/weight-selector';
 import { type FontWeight } from '@/types/font';
-import { type ModelCatalogEntry } from '@/types/model';
 import {
   type AlgorithmConfig,
   type AttributeAxisConfig,
@@ -47,6 +46,7 @@ import {
   DEFAULT_CLUSTERING_CONFIG,
   DEFAULT_RENDERING_CONFIG,
   DEFAULT_VECTORIZING_CONFIG,
+  FONTCLIP_PRECISION_MODELS,
 } from '@/constants/session';
 // import { EmphasisControls } from './emphasis-controls';
 import { AttributeList } from './attribute-list';
@@ -197,10 +197,12 @@ export function ControlContent() {
   const clusteringSourceLabel = (source: ClusteringSource) =>
     t.controlPanel.clusteringSources[source]();
 
-  const readSavedModelId = () =>
-    appState.session.algorithm.vectorizing?.model_id ||
-    DEFAULT_VECTORIZING_CONFIG.model_id;
-
+  const readSavedModelId = () => {
+    const id = appState.session.algorithm.vectorizing?.model_id;
+    return id && FONTCLIP_PRECISION_MODELS.includes(id)
+      ? id
+      : DEFAULT_VECTORIZING_CONFIG.model_id;
+  };
   const readSavedAttributes = (): AttributeAxisConfig[] => {
     const saved = appState.session.algorithm.analysis?.attributes;
     return saved && saved.length > 0
@@ -210,13 +212,11 @@ export function ControlContent() {
 
   const [isRunCooldown, setIsRunCooldown] = createSignal(false);
   // These gates belong to the draft form, not the persisted algorithm.
-  // Disabled stages retain their draft controls but submit the saved config.
+  // Disabling a stage discards its pending edits.
   const [isRenderingEnabled, setIsRenderingEnabled] = createSignal(false);
   const [isVectorizingEnabled, setIsVectorizingEnabled] = createSignal(false);
   const [isAnalysisEnabled, setIsAnalysisEnabled] = createSignal(false);
   const [isClusteringEnabled, setIsClusteringEnabled] = createSignal(false);
-  const [renderResetCount, setRenderResetCount] = createSignal(0);
-  const [clusterResetCount, setClusterResetCount] = createSignal(0);
   const [draftModelId, setDraftModelId] = createSignal(readSavedModelId());
   const [draftAttributes, setDraftAttributes] = createSignal<
     AttributeAxisConfig[]
@@ -226,12 +226,6 @@ export function ControlContent() {
   );
 
   // Disabling a stage discards its unsaved draft back to the persisted session.
-  const handleRenderingEnabledChange = (isEnabled: boolean) => {
-    setIsRenderingEnabled(isEnabled);
-    if (!isEnabled) {
-      setRenderResetCount((count) => count + 1);
-    }
-  };
   const handleVectorizingEnabledChange = (isEnabled: boolean) => {
     setIsVectorizingEnabled(isEnabled);
     if (!isEnabled) {
@@ -250,7 +244,6 @@ export function ControlContent() {
       setIsPreprocessPcaEnabled(
         appState.session.algorithm.clustering.enable_preprocess_pca,
       );
-      setClusterResetCount((count) => count + 1);
     }
   };
   const clearRunCooldown = debounce(() => {
@@ -365,36 +358,24 @@ export function ControlContent() {
     if (!willCluster()) return undefined;
     return step + 1;
   };
-  const modelOptions = createMemo<ModelCatalogEntry[]>(() => {
-    const entries = catalog.error ? [] : (catalog()?.models ?? []);
-    const selectedId = draftModelId();
-    if (entries.some((entry) => entry.id === selectedId)) {
-      return entries;
-    }
-    return [
-      {
-        id: selectedId,
-        name: selectedId,
-        parameterCount: null,
-        downloadSize: 0,
-        availability: 'available',
-        hasTextEncoder: false,
-      },
-      ...entries,
-    ];
-  });
-  const modelOptionIds = createMemo(() =>
-    modelOptions().map((entry) => entry.id),
-  );
   const modelById = createMemo(
-    () => new Map(modelOptions().map((entry) => [entry.id, entry])),
+    () =>
+      new Map(
+        (catalog.error ? [] : (catalog()?.models ?? [])).map((entry) => [
+          entry.id,
+          entry,
+        ]),
+      ),
   );
   const modelLabel = (id: string) => modelById().get(id)?.name ?? id;
   const modelToDownload = createMemo(() => {
     if (catalog.error) return undefined;
     const targetId = isVectorizingEnabled()
       ? draftModelId()
-      : DEFAULT_VECTORIZING_CONFIG.model_id;
+      : primaryMode() === 'fresh'
+        ? DEFAULT_VECTORIZING_CONFIG.model_id
+        : (appState.session.algorithm.vectorizing?.model_id ??
+          DEFAULT_VECTORIZING_CONFIG.model_id);
     const model = catalog()?.models.find((entry) => entry.id === targetId);
     return model?.availability === 'not_downloaded' ? model : undefined;
   });
@@ -497,76 +478,74 @@ export function ControlContent() {
           <ControlPropertySection
             title={t.controlPanel.sections.render()}
             isEnabled={isRenderingEnabled()}
-            onEnabledChange={handleRenderingEnabledChange}
+            onEnabledChange={setIsRenderingEnabled}
             executionStep={stepNumber('render')}
           >
-            <Show when={renderResetCount() + 1} keyed>
-              <Select
-                name='rendering-font-set'
-                disabled={!isRenderingEnabled()}
-                options={FONT_SET_KEYS}
-                optionTextValue={fontSetLabel}
-                disallowEmptySelection
-                defaultValue={appState.session.algorithm.rendering.font_set}
-                itemComponent={(props) => (
-                  <>
-                    <SelectItem item={props.item}>
-                      {fontSetLabel(props.item.rawValue)}
-                    </SelectItem>
-                    <Show when={props.item.rawValue === 'system_fonts'}>
-                      <div class='my-1 w-full border-t' />
-                    </Show>
-                  </>
-                )}
-              >
-                <SelectHiddenSelect />
-                <SelectProperty label={t.controlPanel.fonts()}>
-                  <SelectValue<FontSet> class='mr-2.5 min-w-0 flex-1 text-right'>
-                    {(state) => fontSetLabel(state.selectedOption())}
-                  </SelectValue>
-                </SelectProperty>
-                <SelectContent />
-              </Select>
-              {/* Native group disabling keeps ToggleGroup's selection mounted and
+            <Select
+              name='rendering-font-set'
+              disabled={!isRenderingEnabled()}
+              options={FONT_SET_KEYS}
+              optionTextValue={fontSetLabel}
+              disallowEmptySelection
+              defaultValue={appState.session.algorithm.rendering.font_set}
+              itemComponent={(props) => (
+                <>
+                  <SelectItem item={props.item}>
+                    {fontSetLabel(props.item.rawValue)}
+                  </SelectItem>
+                  <Show when={props.item.rawValue === 'system_fonts'}>
+                    <div class='my-1 w-full border-t' />
+                  </Show>
+                </>
+              )}
+            >
+              <SelectHiddenSelect />
+              <SelectProperty label={t.controlPanel.fonts()}>
+                <SelectValue<FontSet> class='mr-2.5 min-w-0 flex-1 text-right'>
+                  {(state) => fontSetLabel(state.selectedOption())}
+                </SelectValue>
+              </SelectProperty>
+              <SelectContent />
+            </Select>
+            {/* Native group disabling keeps ToggleGroup's selection mounted and
                   avoids its cached initial disabled state on re-enable. */}
-              <fieldset disabled={!isRenderingEnabled()} class='min-w-0'>
-                <WeightSelector
-                  isMultiple
-                  weights={[100, 200, 300, 400, 500, 600, 700, 800, 900]}
-                  defaultValue={appState.session.algorithm.rendering.weights}
-                  isCompact
-                />
-              </fieldset>
-              <TextField
-                disabled={!isRenderingEnabled()}
-                class='relative grid w-full items-center gap-1'
-              >
-                <TextFieldLabel
-                  for='rendering-text'
-                  class='absolute inset-y-0 left-0 flex items-center gap-1.5 font-medium data-disabled:opacity-50'
-                >
-                  <TypeIcon class='mb-0.5 size-3.5' />
-                  {t.controlPanel.text()}
-                </TextFieldLabel>
-                <TextFieldInput
-                  type='text'
-                  name='rendering-text'
-                  id='rendering-text'
-                  value={appState.session.algorithm.rendering.text || 'A'}
-                  placeholder='A'
-                  spellcheck='false'
-                  class='h-8 pl-24 text-sm'
-                />
-              </TextField>
-              <NumberProperty
-                label={t.controlPanel.textSize()}
-                name='rendering-font-size'
-                disabled={!isRenderingEnabled()}
-                defaultValue={appState.session.algorithm.rendering.font_size}
-                step={1}
-                minValue={1}
+            <fieldset disabled={!isRenderingEnabled()} class='min-w-0'>
+              <WeightSelector
+                isMultiple
+                weights={[100, 200, 300, 400, 500, 600, 700, 800, 900]}
+                defaultValue={appState.session.algorithm.rendering.weights}
+                isCompact
               />
-            </Show>
+            </fieldset>
+            <TextField
+              disabled={!isRenderingEnabled()}
+              class='relative grid w-full items-center gap-1'
+            >
+              <TextFieldLabel
+                for='rendering-text'
+                class='absolute inset-y-0 left-0 flex items-center gap-1.5 font-medium data-disabled:opacity-50'
+              >
+                <TypeIcon class='mb-0.5 size-3.5' />
+                {t.controlPanel.text()}
+              </TextFieldLabel>
+              <TextFieldInput
+                type='text'
+                name='rendering-text'
+                id='rendering-text'
+                value={appState.session.algorithm.rendering.text || 'A'}
+                placeholder='A'
+                spellcheck='false'
+                class='h-8 pl-24 text-sm'
+              />
+            </TextField>
+            <NumberProperty
+              label={t.controlPanel.textSize()}
+              name='rendering-font-size'
+              disabled={!isRenderingEnabled()}
+              defaultValue={appState.session.algorithm.rendering.font_size}
+              step={1}
+              minValue={1}
+            />
           </ControlPropertySection>
 
           <ControlPropertySection
@@ -582,7 +561,7 @@ export function ControlContent() {
             <Select
               name='vectorizing-model-id'
               disabled={!isVectorizingEnabled()}
-              options={modelOptionIds()}
+              options={FONTCLIP_PRECISION_MODELS}
               optionTextValue={modelLabel}
               disallowEmptySelection
               value={draftModelId()}
@@ -696,99 +675,94 @@ export function ControlContent() {
             executionStep={stepNumber('cluster')}
             isLast
           >
-            <Show when={clusterResetCount() + 1} keyed>
-              <Select
-                name='clustering-source'
-                disabled={!isClusteringEnabled()}
-                options={[...CLUSTERING_SOURCES]}
-                optionTextValue={clusteringSourceLabel}
-                disallowEmptySelection
-                defaultValue={
-                  appState.session.algorithm.clustering.source ??
-                  DEFAULT_CLUSTERING_CONFIG.source ??
-                  'raw_vector'
-                }
-                itemComponent={(props) => (
-                  <SelectItem item={props.item}>
-                    {clusteringSourceLabel(props.item.rawValue)}
-                  </SelectItem>
-                )}
-              >
-                <SelectHiddenSelect />
-                <SelectProperty label={t.controlPanel.clusterFrom()}>
-                  <SelectValue<ClusteringSource> class='mr-2.5 min-w-0 flex-1 text-right'>
-                    {(state) => clusteringSourceLabel(state.selectedOption())}
-                  </SelectValue>
-                </SelectProperty>
-                <SelectContent />
-              </Select>
-              <Select
-                name='clustering-method'
-                disabled={!isClusteringEnabled()}
-                options={
-                  Object.keys(CLUSTERING_METHOD_LABELS) as ClusteringMethod[]
-                }
-                optionTextValue={(method) => CLUSTERING_METHOD_LABELS[method]}
-                disallowEmptySelection
-                defaultValue={appState.session.algorithm.clustering.method}
-                itemComponent={(props) => (
-                  <SelectItem item={props.item}>
-                    {CLUSTERING_METHOD_LABELS[props.item.rawValue]}
-                  </SelectItem>
-                )}
-              >
-                <SelectHiddenSelect />
-                <SelectProperty label={t.controlPanel.linkageMethod()}>
-                  <SelectValue<ClusteringMethod> class='mr-2.5 min-w-0 flex-1 text-right'>
-                    {(state) =>
-                      CLUSTERING_METHOD_LABELS[state.selectedOption()]
-                    }
-                  </SelectValue>
-                </SelectProperty>
-                <SelectContent />
-              </Select>
-              <SwitchProperty
-                label={t.controlPanel.preprocessPca()}
-                name='clustering-enable-preprocess-pca'
-                disabled={!isClusteringEnabled()}
-                checked={isPreprocessPcaEnabled()}
-                onChange={setIsPreprocessPcaEnabled}
-              />
-              <Show when={isPreprocessPcaEnabled()}>
-                <NumberProperty
-                  label={t.controlPanel.preprocessDimensions()}
-                  name='clustering-preprocessing-dimensions'
-                  disabled={!isClusteringEnabled()}
-                  defaultValue={
-                    appState.session.algorithm.clustering
-                      .preprocessing_dimensions
-                  }
-                  step={1}
-                  minValue={1}
-                  maxValue={512}
-                />
-              </Show>
+            <Select
+              name='clustering-source'
+              disabled={!isClusteringEnabled()}
+              options={[...CLUSTERING_SOURCES]}
+              optionTextValue={clusteringSourceLabel}
+              disallowEmptySelection
+              defaultValue={
+                appState.session.algorithm.clustering.source ??
+                DEFAULT_CLUSTERING_CONFIG.source ??
+                'raw_vector'
+              }
+              itemComponent={(props) => (
+                <SelectItem item={props.item}>
+                  {clusteringSourceLabel(props.item.rawValue)}
+                </SelectItem>
+              )}
+            >
+              <SelectHiddenSelect />
+              <SelectProperty label={t.controlPanel.clusterFrom()}>
+                <SelectValue<ClusteringSource> class='mr-2.5 min-w-0 flex-1 text-right'>
+                  {(state) => clusteringSourceLabel(state.selectedOption())}
+                </SelectValue>
+              </SelectProperty>
+              <SelectContent />
+            </Select>
+            <Select
+              name='clustering-method'
+              disabled={!isClusteringEnabled()}
+              options={
+                Object.keys(CLUSTERING_METHOD_LABELS) as ClusteringMethod[]
+              }
+              optionTextValue={(method) => CLUSTERING_METHOD_LABELS[method]}
+              disallowEmptySelection
+              defaultValue={appState.session.algorithm.clustering.method}
+              itemComponent={(props) => (
+                <SelectItem item={props.item}>
+                  {CLUSTERING_METHOD_LABELS[props.item.rawValue]}
+                </SelectItem>
+              )}
+            >
+              <SelectHiddenSelect />
+              <SelectProperty label={t.controlPanel.linkageMethod()}>
+                <SelectValue<ClusteringMethod> class='mr-2.5 min-w-0 flex-1 text-right'>
+                  {(state) => CLUSTERING_METHOD_LABELS[state.selectedOption()]}
+                </SelectValue>
+              </SelectProperty>
+              <SelectContent />
+            </Select>
+            <SwitchProperty
+              label={t.controlPanel.preprocessPca()}
+              name='clustering-enable-preprocess-pca'
+              disabled={!isClusteringEnabled()}
+              checked={isPreprocessPcaEnabled()}
+              onChange={setIsPreprocessPcaEnabled}
+            />
+            <Show when={isPreprocessPcaEnabled()}>
               <NumberProperty
-                label={t.controlPanel.groupingThreshold()}
-                name='clustering-distance-threshold'
+                label={t.controlPanel.preprocessDimensions()}
+                name='clustering-preprocessing-dimensions'
                 disabled={!isClusteringEnabled()}
                 defaultValue={
-                  appState.session.algorithm.clustering.distance_threshold
-                }
-                step={0.01}
-                minValue={0}
-              />
-              <NumberProperty
-                label={t.controlPanel.targetClusters()}
-                name='clustering-target-cluster-count'
-                disabled={!isClusteringEnabled()}
-                defaultValue={
-                  appState.session.algorithm.clustering.target_cluster_count
+                  appState.session.algorithm.clustering.preprocessing_dimensions
                 }
                 step={1}
-                minValue={0}
+                minValue={1}
+                maxValue={512}
               />
             </Show>
+            <NumberProperty
+              label={t.controlPanel.groupingThreshold()}
+              name='clustering-distance-threshold'
+              disabled={!isClusteringEnabled()}
+              defaultValue={
+                appState.session.algorithm.clustering.distance_threshold
+              }
+              step={0.01}
+              minValue={0}
+            />
+            <NumberProperty
+              label={t.controlPanel.targetClusters()}
+              name='clustering-target-cluster-count'
+              disabled={!isClusteringEnabled()}
+              defaultValue={
+                appState.session.algorithm.clustering.target_cluster_count
+              }
+              step={1}
+              minValue={0}
+            />
             {/*
                 Attribute Equalizer is temporarily hidden.
                 <EmphasisControls />

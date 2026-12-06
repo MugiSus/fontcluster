@@ -34,7 +34,7 @@ export function ControlDrawer(props: {
           <div class='flex h-10 shrink-0 items-center border-b pr-1.5 pl-4'>
             <Dialog.Title
               data-tauri-drag-region
-              class='flex h-full min-w-0 flex-1 items-center justify-end pr-2 text-right text-xs font-medium capitalize'
+              class='flex h-full min-w-0 flex-1 items-center justify-end-safe pr-2 text-right text-xs font-medium capitalize'
             >
               {t.panels.control()}
             </Dialog.Title>

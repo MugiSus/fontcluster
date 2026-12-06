@@ -185,9 +185,9 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       const showLabels = hasVisiblePointLabels();
       const showPointCores = props.showPoints();
 
-      // Glow off: draw the sharp content (core dots + rings + images + tree)
-      // straight to the screen. The halo object is only used by the bloom path.
-      if (!props.glow()) {
+      // Multi-axis profiles draw their glow in the curve shader. Only point
+      // halos need the separate bloom pass.
+      if (!props.glow() || (profileLayout()?.attributes.length ?? 0) > 1) {
         halo.visible = false;
         dendrogramAliasHaloLayer.halo.visible = false;
         core.visible = showPointCores;
@@ -550,6 +550,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
       scatterGridLayer,
       profileAxes.group,
       createAttributeProfileLayer({
+        glow: props.glow,
         camera,
         selectedKey: selectedProfileFontKey,
         layout: profileLayout,

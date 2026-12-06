@@ -89,8 +89,14 @@ export function createDefaultAnalysisAttributes(): AttributeAxisConfig[] {
   return DEFAULT_PROFILE_ATTRIBUTES.map((id) => ({ id, enabled: true }));
 }
 
+export const FONTCLIP_PRECISION_MODELS = [
+  'fontclip-vit-b32-fp32-v2',
+  'fontclip-vit-b32-fp16-v2',
+  'fontclip-vit-b32-int8-v2',
+];
+
 export const DEFAULT_VECTORIZING_CONFIG: VectorizingOptions = {
-  model_id: 'fontclip-vit-b32-v1',
+  model_id: FONTCLIP_PRECISION_MODELS[0]!,
 };
 
 export const DEFAULT_ANALYSIS_CONFIG: AnalysisOptions = {

@@ -497,7 +497,8 @@ impl AppState {
                 session.algorithm.vectorizing = vectorizing;
             }
             if let Some(analysis) = algorithm.analysis {
-                if analysis_enabled_ids(&analysis) != analysis_enabled_ids(&session.algorithm.analysis)
+                if analysis_enabled_ids(&analysis)
+                    != analysis_enabled_ids(&session.algorithm.analysis)
                 {
                     resume_status = resume_status.min(ProcessStatus::Vectorized);
                 }
@@ -827,7 +828,7 @@ pub fn read_session_config_from_document(path: &Path) -> Result<SessionConfig> {
             e
         ))
     })?;
-    Ok(serde_json::from_str(&content)?)
+    parse_session_config(&content)
 }
 
 /// Reads `config.json` from an unpacked session directory.
@@ -840,7 +841,26 @@ pub fn read_session_config_from_dir(dir: &Path) -> Result<SessionConfig> {
             e
         ))
     })?;
-    Ok(serde_json::from_str(&content)?)
+    parse_session_config(&content)
+}
+
+/// Before vectorization became its own stage the encoder ID lived under analysis.
+fn parse_session_config(content: &str) -> Result<SessionConfig> {
+    let mut session: serde_json::Value = serde_json::from_str(content)?;
+    if let Some(algorithm) = session["algorithm"].as_object_mut() {
+        if !algorithm.contains_key("vectorizing") {
+            let model_id = algorithm
+                .get("analysis")
+                .and_then(|analysis| analysis.get("model_id"))
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!("fontclip-vit-b32-v1"));
+            algorithm.insert(
+                "vectorizing".into(),
+                serde_json::json!({ "model_id": model_id }),
+            );
+        }
+    }
+    Ok(serde_json::from_value(session)?)
 }
 
 /// Writes `config.json` atomically via a temp file + rename, so a crash mid
@@ -1245,7 +1265,9 @@ pub fn load_sample_vectors(session_dir: &Path) -> Result<(Vec<Vec<f32>>, Vec<Str
 /// Order changes do not alter this set, so callers can distinguish display
 /// reordering from changes that require recomputing attribute scores or
 /// attribute-space clustering.
-fn analysis_enabled_ids(config: &crate::config::AnalysisConfig) -> std::collections::BTreeSet<String> {
+fn analysis_enabled_ids(
+    config: &crate::config::AnalysisConfig,
+) -> std::collections::BTreeSet<String> {
     config
         .attributes
         .iter()

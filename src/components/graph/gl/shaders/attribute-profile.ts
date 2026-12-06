@@ -4,6 +4,7 @@ export const profileVertexShader = /* glsl */ `
   uniform float spanWidth;
   uniform float unitsPerPixel;
   uniform float lineWidth;
+  uniform float glowRadius;
   attribute vec3 span; // left x, starting y, change in y
   attribute vec3 curveColor;
   varying vec3 vColor;
@@ -16,7 +17,7 @@ export const profileVertexShader = /* glsl */ `
     float maxSlope = 1.5 * abs(span.z) / spanWidth;
     // Chord error <= max second derivative / (8 * cells²).
     float error = 0.75 * abs(span.z) / (STRIP_CELLS * STRIP_CELLS);
-    float pad = error + (1.0 + lineWidth * 0.5) * unitsPerPixel * length(vec2(1.0, maxSlope));
+    float pad = error + (1.0 + lineWidth * 0.5 + glowRadius) * unitsPerPixel * length(vec2(1.0, maxSlope));
     vT = t;
     vDelta = span.z;
     vY = span.z * smoothstep(0.0, 1.0, t) + position.y * pad;
@@ -30,6 +31,7 @@ export const profileFragmentShader = /* glsl */ `
   uniform float spanWidth;
   uniform float unitsPerPixel;
   uniform float lineWidth;
+  uniform float glowRadius;
   varying vec3 vColor;
   varying float vT;
   varying float vY;
@@ -43,6 +45,11 @@ export const profileFragmentShader = /* glsl */ `
     float normalLength = length(vec2(1.0, slope));
     float aa = max(fwidth(offset), 0.000001);
     float coverage = clamp(0.5 + (0.5 * lineWidth * unitsPerPixel * normalLength - abs(offset)) / aa, 0.0, 1.0);
+    if (glowRadius > 0.0) {
+      float distancePx = abs(offset) / (normalLength * unitsPerPixel);
+      float halo = 1.0 - smoothstep(0.0, glowRadius, max(0.0, distancePx - 0.5 * lineWidth));
+      coverage = max(coverage, 0.10 * halo * halo);
+    }
     if (coverage == 0.0) discard;
     gl_FragColor = vec4(vColor, opacity * coverage);
     #include <tonemapping_fragment>

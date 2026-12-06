@@ -65,7 +65,7 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
       >
         <div class='-mx-1 overflow-hidden px-1'>
           <div class='flex flex-col gap-0.5 pt-0.5 empty:hidden'>
-            {props.children}
+            <Show when={isExpanded()}>{props.children}</Show>
           </div>
         </div>
       </div>
