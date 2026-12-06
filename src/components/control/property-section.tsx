@@ -24,14 +24,14 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
   return (
     <li
       data-active={props.willRun ? '' : undefined}
-      class='group/stage relative shrink-0 before:pointer-events-none before:absolute before:top-6 before:-bottom-6 before:left-1.5 before:w-px before:-translate-x-1/2 before:bg-muted last:grow last:pb-3 last:before:bottom-0 data-active:before:bg-foreground'
+      class='group/stage relative shrink-0 before:pointer-events-none before:absolute before:top-6 before:-bottom-6 before:left-1.5 before:w-px before:-translate-x-1/2 before:bg-border last:grow last:pb-3 last:before:bottom-0 data-active:before:bg-foreground motion-safe:data-active:before:transition-colors'
     >
       <span
         aria-hidden='true'
         class='pointer-events-none absolute top-6 left-1.5 size-1 -translate-1/2 rounded-full'
         classList={{
           'bg-foreground shadow-[0_0_4px_currentColor]': props.willRun,
-          'bg-muted': !props.willRun,
+          'bg-border': !props.willRun,
         }}
       />
       <Switch
