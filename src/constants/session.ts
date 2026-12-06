@@ -17,6 +17,7 @@ export const DEFAULT_RENDERING_CONFIG: RenderingOptions = {
 
 export const DEFAULT_CLUSTERING_CONFIG: ClusteringOptions = {
   source: 'raw_vector',
+  enable_z_scoring: true,
   method: 'complete',
   enable_preprocess_pca: true,
   preprocessing_dimensions: 64,

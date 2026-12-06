@@ -29,7 +29,6 @@ import {
   type AttributeAxisConfig,
   type RenderingOptions,
   type ClusteringOptions,
-  type ClusteringSource,
   type FontSet,
   type ClusteringMethod,
 } from '@/types/session';
@@ -71,11 +70,6 @@ const FONT_SET_KEYS: FontSet[] = [
   'google_fonts_popular1000',
   'google_fonts_popular1500',
   'google_fonts_all',
-];
-
-const CLUSTERING_SOURCES: readonly ClusteringSource[] = [
-  'raw_vector',
-  'analyzed_attributes',
 ];
 
 /** Algorithm proper names shared across locales. */
@@ -126,9 +120,11 @@ function parseClusteringConfig(
   savedConfig: ClusteringOptions,
 ): ClusteringOptions {
   return {
-    source: (formdata.get('clustering-source') ??
-      savedConfig.source ??
-      DEFAULT_CLUSTERING_CONFIG.source) as ClusteringSource,
+    ...savedConfig,
+    source: formdata.has('clustering-use-analyzed-attributes')
+      ? 'analyzed_attributes'
+      : 'raw_vector',
+    enable_z_scoring: formdata.has('clustering-enable-z-scoring'),
     method: (formdata.get('clustering-method') ??
       DEFAULT_CLUSTERING_CONFIG.method) as ClusteringMethod,
     enable_preprocess_pca: formdata.has('clustering-enable-preprocess-pca'),
@@ -141,8 +137,6 @@ function parseClusteringConfig(
     target_cluster_count:
       Number(formdata.get('clustering-target-cluster-count')) ||
       DEFAULT_CLUSTERING_CONFIG.target_cluster_count,
-    enable_attribute_emphasis: savedConfig.enable_attribute_emphasis,
-    emphasis: savedConfig.emphasis,
   };
 }
 
@@ -196,9 +190,6 @@ export function ControlContent(props: {
     isDownloading,
   } = useModelCatalog();
   const fontSetLabel = (fontSet: FontSet) => t.controlPanel.fontSets[fontSet]();
-  const clusteringSourceLabel = (source: ClusteringSource) =>
-    t.controlPanel.clusteringSources[source]();
-
   const readSavedModelId = () => {
     const id = appState.session.algorithm.vectorizing?.model_id;
     return id && FONTCLIP_PRECISION_MODELS.includes(id)
@@ -223,6 +214,9 @@ export function ControlContent(props: {
   const [draftAttributes, setDraftAttributes] = createSignal<
     AttributeAxisConfig[]
   >(readSavedAttributes());
+  const [useAnalyzedAttributes, setUseAnalyzedAttributes] = createSignal(
+    appState.session.algorithm.clustering.source === 'analyzed_attributes',
+  );
   const [isPreprocessPcaEnabled, setIsPreprocessPcaEnabled] = createSignal(
     appState.session.algorithm.clustering.enable_preprocess_pca,
   );
@@ -243,6 +237,9 @@ export function ControlContent(props: {
   const handleClusteringEnabledChange = (isEnabled: boolean) => {
     setIsClusteringEnabled(isEnabled);
     if (!isEnabled) {
+      setUseAnalyzedAttributes(
+        appState.session.algorithm.clustering.source === 'analyzed_attributes',
+      );
       setIsPreprocessPcaEnabled(
         appState.session.algorithm.clustering.enable_preprocess_pca,
       );
@@ -265,13 +262,9 @@ export function ControlContent(props: {
       props.onPopupOpenChange(false);
       setIsRenderingEnabled(false);
       setIsVectorizingEnabled(false);
-      setIsAnalysisEnabled(false);
-      setIsClusteringEnabled(false);
+      handleAnalysisEnabledChange(false);
+      handleClusteringEnabledChange(false);
       setDraftModelId(readSavedModelId());
-      setDraftAttributes(readSavedAttributes());
-      setIsPreprocessPcaEnabled(
-        appState.session.algorithm.clustering.enable_preprocess_pca,
-      );
     }),
   );
   const hasEnabledStages = () =>
@@ -332,36 +325,11 @@ export function ControlContent(props: {
       appState.session.status.process_status === 'rendered');
   const willAnalyze = () =>
     hasEnabledStages() &&
+    !isAttributeReorderOnly() &&
     (willVectorize() ||
       isAnalysisEnabled() ||
       appState.session.status.process_status === 'vectorized');
   const willCluster = () => hasEnabledStages() && !isAttributeReorderOnly();
-  const stepNumber = (
-    stage: 'render' | 'vectorize' | 'analyze' | 'cluster',
-  ) => {
-    if (!hasEnabledStages()) return undefined;
-    let step = 0;
-    if (willRender()) {
-      step += 1;
-      if (stage === 'render') return step;
-    } else if (stage === 'render') {
-      return undefined;
-    }
-    if (willVectorize()) {
-      step += 1;
-      if (stage === 'vectorize') return step;
-    } else if (stage === 'vectorize') {
-      return undefined;
-    }
-    if (willAnalyze()) {
-      step += 1;
-      if (stage === 'analyze') return step;
-    } else if (stage === 'analyze') {
-      return undefined;
-    }
-    if (!willCluster()) return undefined;
-    return step + 1;
-  };
   const modelById = createMemo(
     () =>
       new Map(
@@ -476,12 +444,15 @@ export function ControlContent(props: {
       class='flex h-full min-h-0 flex-1 flex-col'
     >
       <Show when={sessionKey()} keyed>
-        <div class='flex min-h-0 flex-1 grow flex-col justify-start overflow-y-scroll px-4 py-3 contain-strict'>
+        <ol
+          role='list'
+          class='flex min-h-0 flex-1 flex-col justify-start overflow-y-scroll pt-3 pr-4 pl-3 contain-strict'
+        >
           <ControlPropertySection
             title={t.controlPanel.sections.render()}
             isEnabled={isRenderingEnabled()}
             onEnabledChange={setIsRenderingEnabled}
-            executionStep={stepNumber('render')}
+            willRun={willRender()}
           >
             <Select
               onOpenChange={props.onPopupOpenChange}
@@ -559,7 +530,7 @@ export function ControlContent(props: {
               Boolean(modelToDownload() || catalogWarning())
             }
             onEnabledChange={handleVectorizingEnabledChange}
-            executionStep={stepNumber('vectorize')}
+            willRun={willVectorize()}
           >
             <Select
               onOpenChange={props.onPopupOpenChange}
@@ -663,7 +634,7 @@ export function ControlContent(props: {
             title={t.controlPanel.sections.analyze()}
             isEnabled={isAnalysisEnabled()}
             onEnabledChange={handleAnalysisEnabledChange}
-            executionStep={stepNumber('analyze')}
+            willRun={willAnalyze()}
           >
             <AttributeList
               attributes={draftAttributes()}
@@ -676,35 +647,24 @@ export function ControlContent(props: {
             title={t.controlPanel.sections.cluster()}
             isEnabled={isClusteringEnabled()}
             onEnabledChange={handleClusteringEnabledChange}
-            executionStep={stepNumber('cluster')}
-            isLast
+            willRun={willCluster()}
           >
-            <Select
-              onOpenChange={props.onPopupOpenChange}
-              name='clustering-source'
+            <SwitchProperty
+              label={t.controlPanel.useAnalyzedAttributes()}
+              name='clustering-use-analyzed-attributes'
               disabled={!isClusteringEnabled()}
-              options={[...CLUSTERING_SOURCES]}
-              optionTextValue={clusteringSourceLabel}
-              disallowEmptySelection
-              defaultValue={
-                appState.session.algorithm.clustering.source ??
-                DEFAULT_CLUSTERING_CONFIG.source ??
-                'raw_vector'
+              checked={useAnalyzedAttributes()}
+              onChange={setUseAnalyzedAttributes}
+            />
+            <SwitchProperty
+              label={t.controlPanel.enableZScoring()}
+              name='clustering-enable-z-scoring'
+              class={useAnalyzedAttributes() ? undefined : 'hidden'}
+              defaultChecked={
+                appState.session.algorithm.clustering.enable_z_scoring ??
+                DEFAULT_CLUSTERING_CONFIG.enable_z_scoring
               }
-              itemComponent={(props) => (
-                <SelectItem item={props.item}>
-                  {clusteringSourceLabel(props.item.rawValue)}
-                </SelectItem>
-              )}
-            >
-              <SelectHiddenSelect />
-              <SelectProperty label={t.controlPanel.clusterFrom()}>
-                <SelectValue<ClusteringSource> class='mr-2.5 min-w-0 flex-1 text-right'>
-                  {(state) => clusteringSourceLabel(state.selectedOption())}
-                </SelectValue>
-              </SelectProperty>
-              <SelectContent />
-            </Select>
+            />
             <Select
               onOpenChange={props.onPopupOpenChange}
               name='clustering-method'
@@ -731,6 +691,7 @@ export function ControlContent(props: {
             </Select>
             <SwitchProperty
               label={t.controlPanel.preprocessPca()}
+              class={useAnalyzedAttributes() ? 'hidden' : undefined}
               name='clustering-enable-preprocess-pca'
               disabled={!isClusteringEnabled()}
               checked={isPreprocessPcaEnabled()}
@@ -739,6 +700,7 @@ export function ControlContent(props: {
             <Show when={isPreprocessPcaEnabled()}>
               <NumberProperty
                 label={t.controlPanel.preprocessDimensions()}
+                hidden={useAnalyzedAttributes()}
                 name='clustering-preprocessing-dimensions'
                 disabled={!isClusteringEnabled()}
                 defaultValue={
@@ -774,7 +736,7 @@ export function ControlContent(props: {
                 <EmphasisControls />
               */}
           </ControlPropertySection>
-        </div>
+        </ol>
       </Show>
 
       <div class='relative border-t p-4'>

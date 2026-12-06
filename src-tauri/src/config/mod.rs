@@ -183,13 +183,16 @@ pub struct ClusteringConfig {
     /// Feature source to cluster from (defaults to `raw_vector` for legacy sessions).
     #[serde(default)]
     pub source: ClusteringSource,
+    /// Standardize each analyzed attribute across fonts before clustering.
+    #[serde(default = "default_enabled")]
+    pub enable_z_scoring: bool,
     /// Linkage method used to merge clusters.
     pub method: ClusteringMethod,
     /// Whether analyzer embeddings are PCA-reduced before clustering.
     ///
     /// Defaults to `true` for sessions written before this switch existed,
     /// preserving their historical preprocessing behavior.
-    #[serde(default = "default_enable_preprocess_pca")]
+    #[serde(default = "default_enabled")]
     pub enable_preprocess_pca: bool,
     /// Number of PCA dimensions feature vectors are reduced to before
     /// distances are computed. Ignored when [`Self::enable_preprocess_pca`] is
@@ -203,7 +206,7 @@ pub struct ClusteringConfig {
     /// ignored while building the clustering features (the levels are kept so a
     /// disabled run does not discard them). Defaults to `true` when absent so
     /// sessions written before this field applied their emphasis unchanged.
-    #[serde(default = "default_enable_attribute_emphasis")]
+    #[serde(default = "default_enabled")]
     pub enable_attribute_emphasis: bool,
     /// Per-attribute emphasis applied when building the clustering features,
     /// keyed by O'Donovan attribute name (e.g. `"serif"`, `"attention-grabbing"`).
@@ -222,16 +225,7 @@ pub struct ClusteringConfig {
     pub emphasis: BTreeMap<String, i8>,
 }
 
-/// Serde fallback for [`ClusteringConfig::enable_preprocess_pca`]: sessions
-/// written before the field existed always applied PCA preprocessing.
-fn default_enable_preprocess_pca() -> bool {
-    true
-}
-
-/// Serde fallback for [`ClusteringConfig::enable_attribute_emphasis`]: sessions written
-/// before the field existed always applied their emphasis, so a missing value
-/// reads as `true`.
-fn default_enable_attribute_emphasis() -> bool {
+fn default_enabled() -> bool {
     true
 }
 
@@ -254,6 +248,7 @@ impl Default for ClusteringConfig {
     fn default() -> Self {
         Self {
             source: ClusteringSource::RawVector,
+            enable_z_scoring: true,
             method: ClusteringMethod::Complete,
             enable_preprocess_pca: true,
             preprocessing_dimensions: 64,

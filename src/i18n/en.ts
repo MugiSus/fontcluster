@@ -55,11 +55,8 @@ export const en = {
     modelCatalogRetry: 'Try again',
     modelCatalogRequired: 'Load the model information before generating.',
     textSize: 'text size',
-    clusterFrom: 'cluster from',
-    clusteringSources: {
-      raw_vector: 'Raw vectors',
-      analyzed_attributes: 'Analyzed attributes',
-    },
+    useAnalyzedAttributes: 'Use Analyzed Attributes',
+    enableZScoring: 'Enable Z-scoring',
     linkageMethod: 'linkage method',
     preprocessPca: 'Enable PCA Preprocessing',
     preprocessDimensions: 'PCA Dimentions',

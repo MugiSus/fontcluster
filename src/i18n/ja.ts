@@ -43,11 +43,8 @@ export const ja: Dictionary = {
     modelCatalogRetry: '再試行',
     modelCatalogRequired: 'モデル情報を取得してから生成してください。',
     textSize: 'テキストサイズ',
-    clusterFrom: 'クラスタリング元',
-    clusteringSources: {
-      raw_vector: '生ベクトル',
-      analyzed_attributes: '属性スコア',
-    },
+    useAnalyzedAttributes: '分析済みの属性を使用',
+    enableZScoring: 'Zスコア標準化を有効化',
     linkageMethod: '連結法',
     preprocessPca: 'PCA前処理を有効化',
     preprocessDimensions: 'PCA次元数',

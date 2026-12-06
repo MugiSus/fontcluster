@@ -93,7 +93,8 @@ pub async fn cluster_all(
         )
     };
     let clustering_source = config.source;
-    let enable_preprocess_pca = config.enable_preprocess_pca;
+    let enable_preprocess_pca =
+        clustering_source == ClusteringSource::RawVector && config.enable_preprocess_pca;
     let preprocessing_dimensions = config.preprocessing_dimensions;
     // The enable switch gates the whole feature: when off, hand the feature
     // builder an empty map so it takes the plain no-emphasis path, while the
@@ -134,7 +135,7 @@ pub async fn cluster_all(
             vectors.into_iter().flatten().collect(),
         )
         .map_err(|e| AppError::Processing(e.to_string()))?;
-        if clustering_source == ClusteringSource::AnalyzedAttributes {
+        if clustering_source == ClusteringSource::AnalyzedAttributes && config.enable_z_scoring {
             standardize_columns_in_place(&mut data);
         }
 

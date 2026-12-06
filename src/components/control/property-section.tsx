@@ -12,8 +12,7 @@ type ControlPropertySectionProps = {
   isEnabled: boolean;
   isExpanded?: boolean;
   onEnabledChange: (enabled: boolean) => void;
-  executionStep: number | undefined;
-  isLast?: boolean;
+  willRun: boolean;
   children?: JSX.Element;
 };
 
@@ -21,34 +20,24 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
   const isExpanded = () => props.isExpanded ?? props.isEnabled;
 
   return (
-    <div class='relative flex flex-col'>
-      <Show when={!props.isLast}>
-        <div
-          aria-hidden='true'
-          class='absolute top-[34px] bottom-[-14px] left-[5px] w-0.5'
-          classList={{
-            'bg-foreground': props.executionStep !== undefined,
-            'bg-muted': props.executionStep === undefined,
-          }}
-        />
-      </Show>
-      <div
-        class='pointer-events-none absolute top-3.5 -left-1 flex size-5 items-center justify-center rounded-full border-2 text-[11px] leading-none font-semibold tabular-nums'
+    <li
+      data-active={props.willRun ? '' : undefined}
+      class='relative shrink-0 before:pointer-events-none before:absolute before:top-6 before:-bottom-6 before:left-1.5 before:w-px before:-translate-x-1/2 before:bg-muted last:grow last:pb-3 last:before:bottom-0 data-active:before:bg-foreground'
+    >
+      <span
+        aria-hidden='true'
+        class='pointer-events-none absolute top-6 left-1.5 size-1 -translate-1/2 rounded-full'
         classList={{
-          'border-foreground text-foreground':
-            props.executionStep !== undefined,
-          'border-muted text-muted-foreground':
-            props.executionStep === undefined,
+          'bg-foreground shadow-[0_0_4px_currentColor]': props.willRun,
+          'bg-muted': !props.willRun,
         }}
-      >
-        {props.executionStep}
-      </div>
+      />
       <Switch
         checked={props.isEnabled}
         onChange={props.onEnabledChange}
         class='relative flex h-12 items-center'
       >
-        <SwitchLabel class='absolute inset-y-0 right-0 -left-1 flex items-center pl-7 text-sm font-semibold capitalize'>
+        <SwitchLabel class="absolute inset-y-0 right-0 -left-1 flex items-center pl-7 text-sm font-semibold capitalize before:mr-1 before:content-[counter(list-item)'.']">
           {props.title}
         </SwitchLabel>
         <SwitchControl class='relative ml-auto'>
@@ -69,6 +58,6 @@ export function ControlPropertySection(props: ControlPropertySectionProps) {
           </div>
         </div>
       </div>
-    </div>
+    </li>
   );
 }

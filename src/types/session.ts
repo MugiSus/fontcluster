@@ -13,6 +13,8 @@ export type ClusteringSource = 'raw_vector' | 'analyzed_attributes';
 
 export interface ClusteringOptions {
   source?: ClusteringSource;
+  // eslint-disable-next-line @typescript-eslint/naming-convention
+  enable_z_scoring: boolean;
   method: ClusteringMethod;
   // snake_case to mirror the backend's serde field name verbatim.
   // eslint-disable-next-line @typescript-eslint/naming-convention
