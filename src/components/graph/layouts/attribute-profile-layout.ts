@@ -27,9 +27,9 @@ export function createAttributeProfileLayout(
       : 0;
   const width = attributes.length > 1 ? axisStep * (attributes.length - 1) : 0;
   const rows = attributeProfiles(fonts, attributes, enableZScoring);
-  const limit = enableZScoring
-    ? Math.max(1, max(rows, (row) => max(row.values, Math.abs)) ?? 0)
-    : 1;
+  // Keep zero centered. Empty or all-zero profiles need a nonzero scale.
+  const observedLimit = max(rows, (row) => max(row.values, Math.abs)) || 1;
+  const limit = enableZScoring ? Math.max(1, observedLimit) : observedLimit;
   const profileY = scaleLinear()
     .domain([-limit, limit])
     .nice(8)
