@@ -8,8 +8,8 @@
 
 use crate::commands::progress::progress_events;
 use crate::config::{
-    ClusterStat, ClusteringConfig, ClusteringData, ClusteringMethod, ClusteringStats,
-    DendrogramData, DendrogramMerge, ProgressStage,
+    AttributeAxisConfig, ClusterStat, ClusteringConfig, ClusteringData, ClusteringMethod,
+    ClusteringSource, ClusteringStats, DendrogramData, DendrogramMerge, ProgressStage,
 };
 use crate::core::optimal_leaf_ordering::{optimize_leaf_order, ordered_leaves};
 use crate::core::session::{
@@ -79,26 +79,33 @@ pub async fn cluster_all(
         status.clustering_stats = ClusteringStats::default();
     })?;
 
-    let config = {
+    let (config, analysis_attributes) = {
         let guard = state
             .current_session
             .lock()
             .map_err(|_| AppError::Processing("Lock poisoned".into()))?;
-        guard
+        let session = guard
             .as_ref()
-            .map(|s| s.algorithm.clustering.clone())
-            .ok_or_else(|| AppError::Processing("No active session".into()))?
+            .ok_or_else(|| AppError::Processing("No active session".into()))?;
+        (
+            session.algorithm.clustering.clone(),
+            session.algorithm.analysis.attributes.clone(),
+        )
     };
-    let enable_preprocess_pca = config.enable_preprocess_pca;
+    let clustering_source = config.source;
+    let enable_preprocess_pca =
+        clustering_source == ClusteringSource::RawVector && config.enable_preprocess_pca;
     let preprocessing_dimensions = config.preprocessing_dimensions;
     // The enable switch gates the whole feature: when off, hand the feature
     // builder an empty map so it takes the plain no-emphasis path, while the
-    // stored levels stay untouched in the session.
-    let emphasis = if config.enable_attribute_emphasis {
-        config.emphasis.clone()
-    } else {
-        BTreeMap::new()
-    };
+    // stored levels stay untouched in the session. Attribute-space clustering
+    // already operates directly on the attribute axes.
+    let emphasis =
+        if clustering_source == ClusteringSource::RawVector && config.enable_attribute_emphasis {
+            config.emphasis.clone()
+        } else {
+            BTreeMap::new()
+        };
     let model_directory = model.map(|model| model.directory.clone());
     let session_dir_for_first = session_dir.clone();
 
@@ -107,7 +114,12 @@ pub async fn cluster_all(
         scatter,
         ids,
     } = tokio::task::spawn_blocking(move || -> Result<ClusterInputs> {
-        let (vectors, ids) = load_sample_vectors(&session_dir_for_first)?;
+        let (vectors, ids) = match clustering_source {
+            ClusteringSource::RawVector => load_sample_vectors(&session_dir_for_first)?,
+            ClusteringSource::AnalyzedAttributes => {
+                load_analyzed_attribute_vectors(&session_dir_for_first, &analysis_attributes)?
+            }
+        };
         if vectors.is_empty() {
             return Ok(ClusterInputs {
                 points: Array2::zeros((0, 0)),
@@ -118,11 +130,14 @@ pub async fn cluster_all(
 
         let n_samples = vectors.len();
         let n_features = vectors[0].len();
-        let data = Array2::from_shape_vec(
+        let mut data = Array2::from_shape_vec(
             (n_samples, n_features),
             vectors.into_iter().flatten().collect(),
         )
         .map_err(|e| AppError::Processing(e.to_string()))?;
+        if clustering_source == ClusteringSource::AnalyzedAttributes && config.enable_z_scoring {
+            standardize_columns_in_place(&mut data);
+        }
 
         let points = build_cluster_features(
             data,
@@ -144,7 +159,15 @@ pub async fn cluster_all(
 
     if points.is_empty() {
         return Err(AppError::Processing(
-            "No analyzed font vectors are available for clustering".into(),
+            match clustering_source {
+                ClusteringSource::RawVector => {
+                    "No analyzed font vectors are available for clustering"
+                }
+                ClusteringSource::AnalyzedAttributes => {
+                    "No enabled attribute scores are available for clustering; run Analyze first"
+                }
+            }
+            .into(),
         ));
     }
 
@@ -222,6 +245,102 @@ pub async fn cluster_all(
     })?;
 
     Ok(())
+}
+
+/// Loads per-font feature vectors built from the enabled attributes stored in
+/// each sample's `computed.json`.
+fn load_analyzed_attribute_vectors(
+    session_dir: &Path,
+    configured: &[AttributeAxisConfig],
+) -> Result<(Vec<Vec<f32>>, Vec<String>)> {
+    let mut active_ids: Vec<&str> = configured
+        .iter()
+        .filter(|attr| attr.enabled)
+        .map(|attr| attr.id.as_str())
+        .collect();
+    // Canonical ID order ensures user-driven axis reordering cannot alter
+    // clustering distances or PCA floating-point accumulation order.
+    active_ids.sort_unstable();
+    active_ids.dedup();
+    if active_ids.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let samples_dir = session_dir.join("samples");
+    if !samples_dir.exists() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let mut sample_ids = Vec::new();
+    for entry in std::fs::read_dir(&samples_dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            if let Some(id) = path.file_name().and_then(|name| name.to_str()) {
+                sample_ids.push(id.to_string());
+            }
+        }
+    }
+    sample_ids.sort();
+
+    let mut vectors = Vec::new();
+    let mut ids = Vec::new();
+    for id in sample_ids {
+        let Ok(computed) = load_computed_data(session_dir, &id) else {
+            continue;
+        };
+        let Some(attributes) = computed.analysis.and_then(|analysis| analysis.attributes) else {
+            continue;
+        };
+        let mut row = Vec::with_capacity(active_ids.len());
+        let mut is_complete = true;
+        for &attr_id in &active_ids {
+            let score = attributes
+                .default
+                .get(attr_id)
+                .copied()
+                .flatten()
+                .or_else(|| attributes.custom.get(attr_id).copied().flatten());
+            match score {
+                Some(value) if value.is_finite() => row.push(value),
+                _ => {
+                    is_complete = false;
+                    break;
+                }
+            }
+        }
+        if is_complete {
+            vectors.push(row);
+            ids.push(id);
+        }
+    }
+    Ok((vectors, ids))
+}
+
+/// Standardizes each column to zero mean and unit population standard
+/// deviation so attribute cosine scores share a comparable scale.
+fn standardize_columns_in_place(matrix: &mut Array2<f32>) {
+    let n_samples = matrix.nrows();
+    if n_samples == 0 {
+        return;
+    }
+    let n = n_samples as f64;
+    for mut col in matrix.columns_mut() {
+        let mean = col.iter().map(|&v| v as f64).sum::<f64>() / n;
+        let variance = col
+            .iter()
+            .map(|&v| {
+                let d = v as f64 - mean;
+                d * d
+            })
+            .sum::<f64>()
+            / n;
+        let std = variance.sqrt();
+        for value in col.iter_mut() {
+            *value = if std > 0.0 {
+                ((*value as f64 - mean) / std) as f32
+            } else {
+                0.0
+            };
+        }
+    }
 }
 
 /// Output of the feature stage of [`cluster_all`]: the clustering feature
@@ -1047,13 +1166,34 @@ mod tests {
         assert!(basis.row(0).dot(&basis.row(1)).abs() < 1e-5);
     }
 
+    #[test]
+    fn standardize_columns_zeros_mean_and_handles_constant_columns() {
+        let mut matrix = Array2::from_shape_vec(
+            (4, 2),
+            vec![
+                1.0, 5.0, //
+                3.0, 5.0, //
+                5.0, 5.0, //
+                7.0, 5.0, //
+            ],
+        )
+        .unwrap();
+        standardize_columns_in_place(&mut matrix);
+
+        let mean0: f32 = matrix.column(0).sum() / 4.0;
+        let var0: f32 = matrix.column(0).iter().map(|v| v * v).sum::<f32>() / 4.0;
+        assert!(mean0.abs() < 1e-5);
+        assert!((var0 - 1.0).abs() < 1e-5);
+        assert!(matrix.column(1).iter().all(|v| v.abs() < 1e-6));
+    }
+
     /// A non-zero level appends exactly one standardised attribute axis whose
     /// scale is `reference * 2^level`. The reference and standardisation are
     /// identical across levels, so the appended column is zero-mean and a
     /// level `+2` axis is exactly `2×` a level `+1` axis, elementwise. Uses the
     /// installed model asset from Application Support.
     #[test]
-    #[ignore = "requires fontclip-vit-b32-v1 installed in Application Support"]
+    #[ignore = "requires fontclip-vit-b32-fp32-v2 installed in Application Support"]
     fn emphasis_appends_standardised_scaled_attribute_axis() {
         let model = crate::core::resolve_model(crate::config::DEFAULT_MODEL_ID).unwrap();
         // Eight arbitrary rows in embedding space.

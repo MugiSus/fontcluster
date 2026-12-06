@@ -1,9 +1,9 @@
 //! Model catalog, resolution, and persistent installation.
 //!
 //! A model ID is published under the same GitHub Release tag in
-//! `MugiSus/fontcluster-models`. Every release carries the same three assets:
-//! `model.json`, `model.onnx`, and
-//! `attribute_directions.json`. GitHub computes a SHA-256 digest for every
+//! `MugiSus/fontcluster-models`. Every release carries the same five assets:
+//! `model.json`, `model.onnx`, `attribute_directions.json`, `text_model.onnx`,
+//! and `tokenizer.json`. GitHub computes a SHA-256 digest for every
 //! asset; downloads are streamed to a staging directory, verified against
 //! those digests, validated as one bundle, and atomically renamed into
 //! Application Support only after all files pass.
@@ -31,8 +31,14 @@ const MODEL_API_VERSION: u32 = 1;
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 /// Bounds how long remote metadata may suppress another GitHub request.
 const REMOTE_CATALOG_CACHE_TTL: Duration = Duration::from_secs(5 * 60);
-/// The complete and exclusive asset set accepted for one model release.
-const REQUIRED_ASSETS: [&str; 3] = ["model.json", "model.onnx", "attribute_directions.json"];
+/// The five assets required for every supported model release.
+const REQUIRED_ASSETS: [&str; 5] = [
+    "model.json",
+    "model.onnx",
+    "attribute_directions.json",
+    "text_model.onnx",
+    "tokenizer.json",
+];
 /// Attribute names whose directions must all be present in a compatible bundle.
 const EMPHASIS_ATTRIBUTES: [&str; 37] = [
     "angular",
@@ -102,19 +108,33 @@ struct ModelChecksums {
     model_sha256: String,
     /// Lowercase or uppercase hexadecimal digest for `attribute_directions.json`.
     attribute_directions_sha256: String,
+    /// Lowercase or uppercase hexadecimal digest for `text_model.onnx`.
+    text_model_sha256: String,
+    /// Lowercase or uppercase hexadecimal digest for `tokenizer.json`.
+    tokenizer_sha256: String,
 }
 
-/// A validated model directory ready for inference and attribute emphasis.
+/// A validated model directory ready for inference, text encoding, and attribute emphasis.
 ///
 /// Instances come from [`resolve_model`] or [`ensure_model`]. Keeping this
 /// value for the lifetime of a job avoids resolving and hashing the same large
 /// bundle once per pipeline stage.
 #[derive(Debug, Clone)]
 pub struct ModelBundle {
-    /// Installation directory containing the three required bundle assets.
+    /// Installation directory containing the validated bundle assets.
     pub directory: PathBuf,
     /// Parsed and validated manifest associated with `directory`.
     pub manifest: ModelManifest,
+}
+
+impl ModelBundle {
+    /// Returns `(text_model_path, tokenizer_path)` for this validated bundle.
+    pub fn text_encoder_paths(&self) -> (PathBuf, PathBuf) {
+        (
+            self.directory.join("text_model.onnx"),
+            self.directory.join("tokenizer.json"),
+        )
+    }
 }
 
 /// Whether a catalog entry can be used without a download.
@@ -137,7 +157,7 @@ pub struct ModelCatalogEntry {
     pub name: String,
     /// Optional parameter count from the release manifest.
     pub parameter_count: Option<u64>,
-    /// Sum of the three release asset sizes, or zero for local-only entries.
+    /// Sum of the bundle release asset sizes, or zero for local-only entries.
     pub download_size: u64,
     /// Local availability at the time the catalog was assembled.
     pub availability: ModelAvailability,
@@ -307,9 +327,9 @@ fn fetch_remote_model_catalog() -> Result<(Vec<ModelCatalogEntry>, Option<String
         .filter(|release| !release.draft && !release.prerelease)
     {
         let model_id = release.tag_name.clone();
-        if validate_model_id(&model_id).is_err() || required_release_assets(&release).is_err() {
+        let Ok(assets) = release_assets(&release) else {
             continue;
-        }
+        };
         let manifest = match fetch_release_manifest(&client, &release, &model_id) {
             Ok(manifest) => Some(manifest),
             Err(error @ AppError::Network(_)) => {
@@ -321,14 +341,9 @@ fn fetch_remote_model_catalog() -> Result<(Vec<ModelCatalogEntry>, Option<String
                 continue;
             }
         };
-        let download_size = release
-            .assets
-            .iter()
-            .filter(|asset| REQUIRED_ASSETS.contains(&asset.name.as_str()))
-            .map(|asset| asset.size)
-            .sum();
+        let download_size = assets.iter().map(|asset| asset.size).sum();
         let (name, parameter_count) = match manifest {
-            Some(manifest) => (manifest.name, manifest.parameter_count),
+            Some(manifest) => (manifest.name.clone(), manifest.parameter_count),
             None => (
                 release
                     .name
@@ -419,12 +434,17 @@ pub fn ensure_model(model_id: &str, events: &impl EventSink) -> Result<ModelBund
             "Model '{model_id}' has no compatible published release"
         )));
     }
-    let assets = required_release_assets(&release)?;
-    fetch_release_manifest(&client, &release, model_id)?;
+    let assets = release_assets(&release)?;
+    let manifest = fetch_release_manifest(&client, &release, model_id)?;
+    let model_name = manifest.name;
     let total_bytes = assets.iter().map(|asset| asset.size).sum::<u64>();
     events.emit_value(
         "model_download_started",
-        json!({ "modelId": model_id, "totalBytes": total_bytes }),
+        json!({
+            "modelId": model_id,
+            "modelName": &model_name,
+            "totalBytes": total_bytes,
+        }),
     )?;
 
     let install_result = (|| -> Result<ModelBundle> {
@@ -438,6 +458,7 @@ pub fn ensure_model(model_id: &str, events: &impl EventSink) -> Result<ModelBund
                 asset,
                 &staging.path().join(&asset.name),
                 model_id,
+                &model_name,
                 total_bytes,
                 &mut completed_bytes,
                 events,
@@ -473,7 +494,11 @@ pub fn ensure_model(model_id: &str, events: &impl EventSink) -> Result<ModelBund
         Ok(bundle) => {
             events.emit_value(
                 "model_download_completed",
-                json!({ "modelId": model_id, "totalBytes": total_bytes }),
+                json!({
+                    "modelId": model_id,
+                    "modelName": &model_name,
+                    "totalBytes": total_bytes,
+                }),
             )?;
             Ok(bundle)
         }
@@ -589,18 +614,27 @@ fn fetch_release_manifest(
     }
     let manifest: ModelManifest = serde_json::from_slice(&bytes)?;
     validate_manifest(&manifest, expected_id)?;
-    for (asset_name, manifest_digest) in [
-        ("model.onnx", &manifest.checksums.model_sha256),
+    let expected_pairs = [
+        ("model.onnx", manifest.checksums.model_sha256.as_str()),
         (
             "attribute_directions.json",
-            &manifest.checksums.attribute_directions_sha256,
+            manifest.checksums.attribute_directions_sha256.as_str(),
         ),
-    ] {
+        (
+            "text_model.onnx",
+            manifest.checksums.text_model_sha256.as_str(),
+        ),
+        (
+            "tokenizer.json",
+            manifest.checksums.tokenizer_sha256.as_str(),
+        ),
+    ];
+    for (asset_name, manifest_digest) in expected_pairs {
         let asset = release
             .assets
             .iter()
             .find(|asset| asset.name == asset_name)
-            .expect("required release assets were checked before reading model.json");
+            .expect("release assets were validated before reading model.json");
         if !manifest_digest.eq_ignore_ascii_case(parse_sha256(asset)?) {
             return Err(AppError::Processing(format!(
                 "Checksum for {asset_name} in model.json does not match release '{}'",
@@ -611,18 +645,18 @@ fn fetch_release_manifest(
     Ok(manifest)
 }
 
-/// Returns the three assets of a release after validating its exact shape.
+/// Returns the accepted assets of a release after validating its exact shape.
 ///
-/// Extra assets are rejected as well as missing ones, and every accepted asset
-/// must have a nonzero size and a syntactically valid GitHub SHA-256 digest.
-/// The returned order follows [`REQUIRED_ASSETS`] and is therefore stable for
-/// progress accounting and installation.
-fn required_release_assets(release: &GithubRelease) -> Result<Vec<&GithubReleaseAsset>> {
+/// Releases must contain all five required assets (`model.json`, `model.onnx`,
+/// `attribute_directions.json`, `text_model.onnx`, `tokenizer.json`). Legacy
+/// 3-asset releases and releases with extra or empty assets are rejected. Every
+/// accepted asset must have a nonzero size and a valid GitHub SHA-256 digest.
+fn release_assets(release: &GithubRelease) -> Result<Vec<&GithubReleaseAsset>> {
     if release.assets.len() != REQUIRED_ASSETS.len() {
         return Err(AppError::Processing(format!(
             "Model release '{}' must contain exactly {} assets",
             release.tag_name,
-            REQUIRED_ASSETS.len()
+            REQUIRED_ASSETS.len(),
         )));
     }
     REQUIRED_ASSETS
@@ -665,6 +699,7 @@ fn download_asset(
     asset: &GithubReleaseAsset,
     destination: &Path,
     model_id: &str,
+    model_name: &str,
     total_bytes: u64,
     completed_bytes: &mut u64,
     events: &impl EventSink,
@@ -711,6 +746,7 @@ fn download_asset(
                 "model_download_progress",
                 json!({
                     "modelId": model_id,
+                    "modelName": model_name,
                     "downloadedBytes": *completed_bytes,
                     "totalBytes": total_bytes,
                 }),
@@ -762,16 +798,29 @@ fn parse_sha256(asset: &GithubReleaseAsset) -> Result<&str> {
 /// attribute emphasis consumes files from Application Support.
 fn load_model_bundle(directory: &Path, expected_id: &str) -> Result<ModelBundle> {
     let bundle = validate_model_bundle_structure(directory, expected_id)?;
-    for (path, expected_digest) in [
+    let payloads = [
         (
             bundle.directory.join("model.onnx"),
-            &bundle.manifest.checksums.model_sha256,
+            bundle.manifest.checksums.model_sha256.as_str(),
         ),
         (
             bundle.directory.join("attribute_directions.json"),
-            &bundle.manifest.checksums.attribute_directions_sha256,
+            bundle
+                .manifest
+                .checksums
+                .attribute_directions_sha256
+                .as_str(),
         ),
-    ] {
+        (
+            bundle.directory.join("text_model.onnx"),
+            bundle.manifest.checksums.text_model_sha256.as_str(),
+        ),
+        (
+            bundle.directory.join("tokenizer.json"),
+            bundle.manifest.checksums.tokenizer_sha256.as_str(),
+        ),
+    ];
+    for (path, expected_digest) in payloads {
         let mut source = File::open(&path)?;
         let mut hasher = Sha256::new();
         let mut buffer = [0_u8; 64 * 1024];
@@ -803,20 +852,21 @@ fn validate_model_bundle_structure(directory: &Path, expected_id: &str) -> Resul
         serde_json::from_reader(File::open(directory.join("model.json"))?)?;
     validate_manifest(&manifest, expected_id)?;
 
-    let model_path = directory.join("model.onnx");
-    if fs::metadata(&model_path).map_or(true, |metadata| metadata.len() == 0) {
-        return Err(AppError::Processing(format!(
-            "{} is missing or empty",
-            model_path.display()
-        )));
+    for name in [
+        "model.onnx",
+        "attribute_directions.json",
+        "text_model.onnx",
+        "tokenizer.json",
+    ] {
+        let path = directory.join(name);
+        if fs::metadata(&path).map_or(true, |metadata| metadata.len() == 0) {
+            return Err(AppError::Processing(format!(
+                "{} is missing or empty",
+                path.display()
+            )));
+        }
     }
     let directions_path = directory.join("attribute_directions.json");
-    if fs::metadata(&directions_path).map_or(true, |metadata| metadata.len() == 0) {
-        return Err(AppError::Processing(format!(
-            "{} is missing or empty",
-            directions_path.display()
-        )));
-    }
 
     let directions: AttributeDirections = serde_json::from_reader(File::open(&directions_path)?)?;
     if directions.dim != 512
@@ -870,11 +920,16 @@ fn validate_manifest(manifest: &ModelManifest, expected_id: &str) -> Result<()> 
             manifest.id, MODEL_API_VERSION
         )));
     }
+    let is_valid_sha256 = |digest: &str| {
+        digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+    };
     for digest in [
         &manifest.checksums.model_sha256,
         &manifest.checksums.attribute_directions_sha256,
+        &manifest.checksums.text_model_sha256,
+        &manifest.checksums.tokenizer_sha256,
     ] {
-        if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        if !is_valid_sha256(digest) {
             return Err(AppError::Processing(format!(
                 "Model '{}' has an invalid SHA-256 manifest",
                 manifest.id
@@ -938,12 +993,16 @@ fn discover_local_models() -> Vec<ModelManifest> {
         let Ok(manifest) = serde_json::from_reader::<_, ModelManifest>(file) else {
             continue;
         };
+        let required_files = [
+            "model.onnx",
+            "attribute_directions.json",
+            "text_model.onnx",
+            "tokenizer.json",
+        ];
         if validate_manifest(&manifest, id).is_err()
-            || ["model.onnx", "attribute_directions.json"]
-                .iter()
-                .any(|name| {
-                    fs::metadata(directory.join(name)).map_or(true, |metadata| metadata.len() == 0)
-                })
+            || required_files.iter().any(|name| {
+                fs::metadata(directory.join(name)).map_or(true, |metadata| metadata.len() == 0)
+            })
         {
             continue;
         }

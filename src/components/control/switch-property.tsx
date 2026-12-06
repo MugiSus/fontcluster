@@ -29,15 +29,12 @@ export function SwitchProperty(props: SwitchPropertyProps) {
   const [local, rest] = splitProps(props, ['label', 'class']);
 
   return (
-    <Switch
-      {...rest}
-      class={cn('relative flex h-8 items-center pr-1.5', local.class)}
-    >
+    <Switch {...rest} class={cn('relative flex h-8 items-center', local.class)}>
       <SwitchLabel class='absolute inset-0 flex items-center text-xs font-medium text-muted-foreground capitalize'>
         {local.label}
       </SwitchLabel>
-      <SwitchControl class='ml-auto'>
-        <SwitchThumb />
+      <SwitchControl size='sm' class='ml-auto'>
+        <SwitchThumb size='sm' />
       </SwitchControl>
     </Switch>
   );

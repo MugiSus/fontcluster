@@ -70,8 +70,8 @@ export interface ClusteringData {
 }
 
 export interface AttributeScores {
-  default?: Record<string, number>;
-  custom?: Record<string, number>;
+  default?: Record<string, number | null>;
+  custom?: Record<string, number | null>;
 }
 
 export interface AnalysisData {

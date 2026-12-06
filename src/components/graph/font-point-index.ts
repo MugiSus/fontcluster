@@ -1,16 +1,15 @@
-import { createMemo, createRoot } from 'solid-js';
+import { createMemo } from 'solid-js';
 import { quadtree, type Quadtree } from 'd3-quadtree';
 import { appState } from '@/store';
 import { getClusterColorAngle } from '@/lib/cluster-colors';
-import { profilePointKey, profileX } from './layouts/attribute-profile-layout';
+import {
+  profileAxisX,
+  profilePointKey,
+} from './layouts/attribute-profile-layout';
 import { activeGraphLayout } from './layouts/active-graph-layout';
 import { collectVisibleCartesianImageKeys } from './cartesian-image-visibility';
 import { collectVisibleRadialImageKeys } from './radial-image-visibility';
 import { type GraphPointData, type GraphVisibleBounds } from './types';
-
-interface FontPointIndexes {
-  byKey: Map<string, GraphPointData>;
-}
 
 function getSelectableFontPointData(
   points: GraphPointData[],
@@ -28,7 +27,7 @@ function createSelectableFontPointTree(
     .addAll(points);
 }
 
-const fontPointIndex = createRoot(() => {
+export function createFontPointIndex() {
   const points = createMemo<GraphPointData[]>(() => {
     const layout = activeGraphLayout();
     if (!layout) return [];
@@ -42,7 +41,7 @@ const fontPointIndex = createRoot(() => {
               key: profilePointKey(key, axis),
               item,
               colorAngle,
-              x: profileX(axis),
+              x: profileAxisX(layout, axis),
               y,
             }))
           : [];
@@ -51,15 +50,9 @@ const fontPointIndex = createRoot(() => {
       return position ? [{ key, item, colorAngle, ...position }] : [];
     });
   });
-  const indexes = createMemo<FontPointIndexes>(() => {
-    const byKey = new Map<string, GraphPointData>();
-
-    for (const point of points()) {
-      byKey.set(point.key, point);
-    }
-
-    return { byKey };
-  });
+  const byKey = createMemo(
+    () => new Map(points().map((point) => [point.key, point])),
+  );
   const selectablePoints = createMemo(() =>
     getSelectableFontPointData(points(), appState.fonts.filteredKeys),
   );
@@ -69,13 +62,11 @@ const fontPointIndex = createRoot(() => {
 
   return {
     points,
-    selectablePoints,
-    getPointByKey: (key: string) => indexes().byKey.get(key),
+    getPointByKey: (key: string) => byKey().get(key),
     findNearestSelectablePoint: (x: number, y: number) =>
       selectableTree().find(x, y),
-    findSelectablePoint: (x: number, y: number, radius: number) => {
-      return selectableTree().find(x, y, radius);
-    },
+    findSelectablePoint: (x: number, y: number, radius: number) =>
+      selectableTree().find(x, y, radius),
     getVisibleDetailKeys: (
       bounds: GraphVisibleBounds,
       scale: number,
@@ -108,16 +99,4 @@ const fontPointIndex = createRoot(() => {
           );
     },
   };
-});
-
-export const fontPoints = fontPointIndex.points;
-
-export const getGraphPointByKey = fontPointIndex.getPointByKey;
-
-export const findSelectableFontPoint = fontPointIndex.findSelectablePoint;
-
-/** Nearest font position in every layout. */
-export const findNearestSelectableFontPoint =
-  fontPointIndex.findNearestSelectablePoint;
-
-export const getVisibleDetailKeys = fontPointIndex.getVisibleDetailKeys;
+}

@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 /// Default model for new sessions and sessions created before model selection.
-pub const DEFAULT_MODEL_ID: &str = "fontclip-vit-b32-v1";
+pub const DEFAULT_MODEL_ID: &str = "fontclip-vit-b32-fp32-v2";
 
 /// Text rendered into a sample image when the user has not chosen their own.
 pub const DEFAULT_RENDERING_TEXT: &str = "A";
@@ -43,29 +43,73 @@ pub struct SessionConfig {
 
 /// User-tunable parameters that fully determine a session's output.
 ///
-/// Split by pipeline stage: sample rendering, feature extraction, and
-/// clustering.
+/// Split by pipeline stage: sample rendering, vision vectorization, attribute
+/// analysis, and clustering.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AlgorithmConfig {
     pub rendering: RenderingConfig,
-    /// Feature-extraction model. Sessions written before model selection use
+    /// Vision-model feature extraction. Sessions written before this split use
     /// [`DEFAULT_MODEL_ID`].
+    #[serde(default)]
+    pub vectorizing: VectorizingConfig,
+    /// Attribute profile scoring derived from extracted feature vectors.
     #[serde(default)]
     pub analysis: AnalysisConfig,
     pub clustering: ClusteringConfig,
 }
 
-/// Parameters controlling feature extraction.
+/// Parameters controlling vision-model feature extraction (`vector.bin`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct AnalysisConfig {
+pub struct VectorizingConfig {
     /// Stable model identifier declared by its release bundle.
     pub model_id: String,
+}
+
+impl Default for VectorizingConfig {
+    fn default() -> Self {
+        Self {
+            model_id: DEFAULT_MODEL_ID.to_string(),
+        }
+    }
+}
+
+/// One ordered attribute entry in [`AnalysisConfig`].
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AttributeAxisConfig {
+    /// Built-in FontCLIP attribute id (or custom prompt text in the future).
+    pub id: String,
+    /// Whether this attribute is scored into `computed.json` and plotted.
+    /// Disabled attributes persist as `null`.
+    #[serde(default = "default_attribute_enabled")]
+    pub enabled: bool,
+}
+
+fn default_attribute_enabled() -> bool {
+    true
+}
+
+pub fn default_analysis_attributes() -> Vec<AttributeAxisConfig> {
+    crate::core::fontclip_attributes::ATTRIBUTES
+        .iter()
+        .map(|&id| AttributeAxisConfig {
+            id: id.to_string(),
+            enabled: true,
+        })
+        .collect()
+}
+
+/// Parameters controlling attribute analysis derived from `vector.bin`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AnalysisConfig {
+    /// Ordered list of attributes to score and display in attribute profiles.
+    #[serde(default = "default_analysis_attributes")]
+    pub attributes: Vec<AttributeAxisConfig>,
 }
 
 impl Default for AnalysisConfig {
     fn default() -> Self {
         Self {
-            model_id: DEFAULT_MODEL_ID.to_string(),
+            attributes: default_analysis_attributes(),
         }
     }
 }
@@ -118,6 +162,17 @@ impl Default for FontSet {
     }
 }
 
+/// Feature source fed into the agglomerative clustering stage.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ClusteringSource {
+    /// Raw 512-D vision embeddings (`vector.bin`).
+    #[default]
+    RawVector,
+    /// Enabled attribute scores persisted in `computed.analysis.attributes`.
+    AnalyzedAttributes,
+}
+
 /// Parameters for the agglomerative clustering stage.
 ///
 /// `distance_threshold` and `target_cluster_count` are alternative stop
@@ -125,13 +180,19 @@ impl Default for FontSet {
 /// takes precedence (see [`crate::core::clusterer`]).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ClusteringConfig {
+    /// Feature source to cluster from (defaults to `raw_vector` for legacy sessions).
+    #[serde(default)]
+    pub source: ClusteringSource,
+    /// Standardize each analyzed attribute across fonts before clustering.
+    #[serde(default = "default_enabled")]
+    pub enable_z_scoring: bool,
     /// Linkage method used to merge clusters.
     pub method: ClusteringMethod,
     /// Whether analyzer embeddings are PCA-reduced before clustering.
     ///
     /// Defaults to `true` for sessions written before this switch existed,
     /// preserving their historical preprocessing behavior.
-    #[serde(default = "default_enable_preprocess_pca")]
+    #[serde(default = "default_enabled")]
     pub enable_preprocess_pca: bool,
     /// Number of PCA dimensions feature vectors are reduced to before
     /// distances are computed. Ignored when [`Self::enable_preprocess_pca`] is
@@ -145,7 +206,7 @@ pub struct ClusteringConfig {
     /// ignored while building the clustering features (the levels are kept so a
     /// disabled run does not discard them). Defaults to `true` when absent so
     /// sessions written before this field applied their emphasis unchanged.
-    #[serde(default = "default_enable_attribute_emphasis")]
+    #[serde(default = "default_enabled")]
     pub enable_attribute_emphasis: bool,
     /// Per-attribute emphasis applied when building the clustering features,
     /// keyed by O'Donovan attribute name (e.g. `"serif"`, `"attention-grabbing"`).
@@ -164,16 +225,7 @@ pub struct ClusteringConfig {
     pub emphasis: BTreeMap<String, i8>,
 }
 
-/// Serde fallback for [`ClusteringConfig::enable_preprocess_pca`]: sessions
-/// written before the field existed always applied PCA preprocessing.
-fn default_enable_preprocess_pca() -> bool {
-    true
-}
-
-/// Serde fallback for [`ClusteringConfig::enable_attribute_emphasis`]: sessions written
-/// before the field existed always applied their emphasis, so a missing value
-/// reads as `true`.
-fn default_enable_attribute_emphasis() -> bool {
+fn default_enabled() -> bool {
     true
 }
 
@@ -195,6 +247,8 @@ pub enum ClusteringMethod {
 impl Default for ClusteringConfig {
     fn default() -> Self {
         Self {
+            source: ClusteringSource::RawVector,
+            enable_z_scoring: true,
             method: ClusteringMethod::Complete,
             enable_preprocess_pca: true,
             preprocessing_dimensions: 64,
@@ -216,6 +270,7 @@ pub enum ProcessStatus {
     #[default]
     Empty,
     Rendered,
+    Vectorized,
     Analyzed,
     Clustered,
 }
@@ -315,6 +370,9 @@ pub struct ClusterStat {
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct ProcessingProgress {
     pub rendering: ProgressSection,
+    #[serde(default)]
+    pub vectorizing: ProgressSection,
+    #[serde(default)]
     pub analysis: ProgressSection,
     pub clustering: ProgressSection,
 }
@@ -345,6 +403,7 @@ impl Default for ProgressSection {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProgressStage {
     Rendering,
+    Vectorizing,
     Analysis,
     Clustering,
 }
@@ -375,11 +434,12 @@ pub struct AnalysisData {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AttributeScores {
     /// Built-in FontCLIP attribute scores keyed by attribute id.
+    /// Disabled attributes serialize as `null`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub default: BTreeMap<String, f32>,
+    pub default: BTreeMap<String, Option<f32>>,
     /// User-defined prompt scores keyed by prompt string.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub custom: BTreeMap<String, f32>,
+    pub custom: BTreeMap<String, Option<f32>>,
 }
 
 /// Per-font results assigned by the clustering stage.
@@ -468,12 +528,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn algorithm_config_without_analysis_uses_default_model() {
+    fn algorithm_config_without_vectorizing_or_analysis_uses_defaults() {
         let mut serialized = serde_json::to_value(AlgorithmConfig::default()).unwrap();
+        serialized.as_object_mut().unwrap().remove("vectorizing");
         serialized.as_object_mut().unwrap().remove("analysis");
 
         let parsed: AlgorithmConfig = serde_json::from_value(serialized).unwrap();
-        assert_eq!(parsed.analysis.model_id, DEFAULT_MODEL_ID);
+        assert_eq!(parsed.vectorizing.model_id, DEFAULT_MODEL_ID);
+        assert_eq!(
+            parsed.analysis.attributes.len(),
+            crate::core::fontclip_attributes::ATTRIBUTES.len()
+        );
+        assert!(parsed.analysis.attributes.iter().all(|attr| attr.enabled));
+
+        // Legacy v1.2/v1.3 configs stored `analysis: { "model_id": ... }` without `vectorizing`.
+        let legacy: AlgorithmConfig = serde_json::from_value(serde_json::json!({
+            "rendering": RenderingConfig::default(),
+            "analysis": { "model_id": DEFAULT_MODEL_ID },
+            "clustering": ClusteringConfig::default(),
+        }))
+        .unwrap();
+        assert_eq!(legacy.vectorizing.model_id, DEFAULT_MODEL_ID);
+        assert_eq!(
+            legacy.analysis.attributes.len(),
+            crate::core::fontclip_attributes::ATTRIBUTES.len()
+        );
     }
 
     #[test]
@@ -486,6 +565,24 @@ mod tests {
 
         let parsed: ClusteringConfig = serde_json::from_value(serialized).unwrap();
         assert!(parsed.enable_preprocess_pca);
+        assert_eq!(parsed.source, ClusteringSource::RawVector);
+    }
+
+    #[test]
+    fn clustering_config_defaults_and_roundtrips_source() {
+        let mut serialized = serde_json::to_value(ClusteringConfig::default()).unwrap();
+        serialized.as_object_mut().unwrap().remove("source");
+        let parsed: ClusteringConfig = serde_json::from_value(serialized).unwrap();
+        assert_eq!(parsed.source, ClusteringSource::RawVector);
+
+        let analyzed = ClusteringConfig {
+            source: ClusteringSource::AnalyzedAttributes,
+            ..ClusteringConfig::default()
+        };
+        let value = serde_json::to_value(&analyzed).unwrap();
+        assert_eq!(value["source"], "analyzed_attributes");
+        let roundtripped: ClusteringConfig = serde_json::from_value(value).unwrap();
+        assert_eq!(roundtripped.source, ClusteringSource::AnalyzedAttributes);
     }
 
     #[test]
@@ -495,9 +592,10 @@ mod tests {
         assert!(legacy.analysis.is_none());
 
         let mut default_scores = BTreeMap::new();
-        default_scores.insert("angular".to_string(), 0.25);
+        default_scores.insert("angular".to_string(), Some(0.25));
+        default_scores.insert("boring".to_string(), None);
         let mut custom_scores = BTreeMap::new();
-        custom_scores.insert("retro poster".to_string(), 0.75);
+        custom_scores.insert("retro poster".to_string(), Some(0.75));
         let computed = ComputedData {
             rendered_text: Some("Aa".to_string()),
             analysis: Some(AnalysisData {
@@ -510,14 +608,16 @@ mod tests {
         };
         let value = serde_json::to_value(&computed).unwrap();
         assert_eq!(value["analysis"]["attributes"]["default"]["angular"], 0.25);
+        assert!(value["analysis"]["attributes"]["default"]["boring"].is_null());
         assert_eq!(
             value["analysis"]["attributes"]["custom"]["retro poster"],
             0.75
         );
         let parsed: ComputedData = serde_json::from_value(value).unwrap();
         let attrs = parsed.analysis.unwrap().attributes.unwrap();
-        assert_eq!(attrs.default.get("angular"), Some(&0.25));
-        assert_eq!(attrs.custom.get("retro poster"), Some(&0.75));
+        assert_eq!(attrs.default.get("angular"), Some(&Some(0.25)));
+        assert_eq!(attrs.default.get("boring"), Some(&None));
+        assert_eq!(attrs.custom.get("retro poster"), Some(&Some(0.75)));
     }
 }
 

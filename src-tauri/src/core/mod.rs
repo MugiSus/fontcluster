@@ -9,6 +9,7 @@
 //! `core` path for convenience.
 
 pub mod analyzer;
+pub mod attribute_analyzer;
 pub mod clusterer;
 pub mod discoverer;
 pub mod events;
@@ -20,6 +21,7 @@ mod optimal_leaf_ordering;
 pub mod plugin_bridge;
 pub mod sample_renderer;
 pub mod session;
+pub mod text_encoder;
 
 pub use analyzer::*;
 pub use clusterer::*;

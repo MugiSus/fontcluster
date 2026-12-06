@@ -17,26 +17,21 @@ import {
 import { LinearDisplayP3ColorSpace } from 'three/addons/math/ColorSpaces.js';
 import { blitFragmentShader, blitVertexShader } from './shaders/blit';
 
-/**
- * The glow buffer's resolution relative to the screen. Keep this at full
- * resolution while evaluating stripe and glow quality; lowering it trades sharp
- * mask fidelity for fill-rate savings.
- */
-const GLOW_SCALE = 1.0;
+/** Soft halos are upsampled with linear filtering. Sharp content bypasses this target. */
+const GLOW_SCALE = 0.25;
 
 /**
  * Whole-glow-layer opacity, multiplied in once when the buffer is composited
  * over the screen. The halos 'over'-composite in the buffer to an ordinary
  * [0, 1] opacity (overlaps asymptote toward 1); this scale then dims that whole
- * opacity at draw time — a region that reached alpha 1 veils at 0.4, one at 0.5
- * veils at 0.2, and so on. The per-halo opacity (see point-layer's GLOW_OPACITY)
+ * opacity at draw time. The per-halo opacity (see point-layer's GLOW_OPACITY)
  * sets how fast overlaps approach 1. Because the buffer is premultiplied, the
  * blit scales rgb and alpha together, so it stays premultiplied-safe.
  */
-const GLOW_LAYER_OPACITY = 0.4;
+const GLOW_LAYER_OPACITY = 0.32;
 
 /**
- * Bloom compositor: a full-resolution half-float buffer for the glow, plus the
+ * Bloom compositor: a reduced-resolution half-float buffer for the glow, plus the
  * pass that composites it back over the screen.
  *
  * The glow's many translucent halos stack on the same pixels with normal 'over'
@@ -50,8 +45,7 @@ const GLOW_LAYER_OPACITY = 0.4;
  * The halos are written premultiplied and accumulate with normal 'over' blending
  * (src One, dst OneMinusSrcAlpha) in both themes, so opacity asymptotes toward 1
  * and stays in [0, 1]. The screen composite is an 'over' veil scaled by
- * {@link GLOW_LAYER_OPACITY}, so a region that reached alpha 1 veils at 40% over
- * the background, one at 0.5 veils at 20%, etc. Themes differ only in the halo
+ * {@link GLOW_LAYER_OPACITY}. Themes differ only in the halo
  * colors, not the blend.
  *
  * Keeping the buffer split out from the sharp scene lets the glow accumulate in
@@ -62,7 +56,7 @@ export function createGlowCompositor(
   colorSpace: typeof LinearSRGBColorSpace | typeof LinearDisplayP3ColorSpace,
 ) {
   // The glow accumulation buffer. Half-float so the overlaps don't band; no
-  // depth/stencil (only the point halos draw into it, depth-test off).
+  // depth/stencil (only soft halos draw into it, depth-test off).
   const glowTarget = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
     depthBuffer: false,

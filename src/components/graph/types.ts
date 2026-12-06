@@ -56,7 +56,7 @@ interface GraphPointLabelBase {
   key: string;
   /** The font name drawn as the label. */
   text: string;
-  /** Graph-space position of the labelled point. */
+  /** Graph-space anchor position of the labelled point. */
   x: number;
   y: number;
   /** Circular dendrogram angle of the labelled font. */

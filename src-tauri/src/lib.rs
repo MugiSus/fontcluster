@@ -144,6 +144,7 @@ pub fn run() {
                 for window in app.webview_windows().values() {
                     macos_webview::disable_60fps_preference(window)?;
                 }
+                macos_webview::install_scroll_device_monitor(app.handle().clone());
             }
             #[cfg(not(target_os = "macos"))]
             let _ = app;
@@ -157,6 +158,7 @@ pub fn run() {
             crate::commands::get_latest_session_id,
             crate::commands::delete_session,
             crate::commands::update_session_title,
+            crate::commands::reorder_session_attributes,
             crate::commands::run_jobs,
             crate::commands::stop_jobs,
             crate::commands::list_models,

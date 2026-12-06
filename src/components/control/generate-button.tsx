@@ -1,4 +1,5 @@
 import {
+  CheckIcon,
   ChevronUpIcon,
   CopyPlusIcon,
   PlusIcon,
@@ -21,8 +22,7 @@ import {
 import { useI18n } from '@/i18n';
 
 type GenerateButtonProps = {
-  isDisabled?: boolean;
-  hasSession: boolean;
+  canRun: (mode: ProcessingRunMode) => boolean;
   hasEnabledStages: boolean;
   primaryMode: Extract<ProcessingRunMode, 'in_place_changed' | 'fresh'>;
   onSelect: (mode: ProcessingRunMode) => void;
@@ -36,23 +36,33 @@ type GenerateButtonProps = {
  */
 export function GenerateButton(props: GenerateButtonProps) {
   const { t } = useI18n();
+  const primaryEnabled = () =>
+    props.hasEnabledStages && props.canRun(props.primaryMode);
   const select = (mode: ProcessingRunMode) => props.onSelect(mode);
 
   return (
-    <div class='flex w-full'>
+    <div
+      data-ready={primaryEnabled() ? '' : undefined}
+      class='group/action relative flex w-full border-t p-4 data-ready:border-foreground motion-safe:transition-colors'
+    >
       <Tooltip>
         <TooltipTrigger
           as={Button<'button'>}
           type='button'
-          disabled={props.isDisabled || !props.hasEnabledStages}
+          disabled={!primaryEnabled()}
           variant='outline'
           size='sm'
-          class='relative flex min-w-0 flex-1 items-center gap-2 rounded-l-full rounded-r-none border-r-0 text-sm font-black tabular-nums shadow-xs'
+          class='relative flex min-w-0 flex-1 items-center gap-2 rounded-l-full rounded-r-none border-r-0 text-sm font-black tabular-nums shadow-xs group-data-ready/action:border-foreground motion-reduce:transition-none'
           onClick={() => select(props.primaryMode)}
         >
-          {props.primaryMode === 'fresh'
-            ? t.controlPanel.generateModes.generate()
-            : t.controlPanel.generateModes.applyChanges()}
+          {props.primaryMode === 'fresh' ? (
+            t.controlPanel.generateModes.generate()
+          ) : (
+            <>
+              <CheckIcon aria-hidden='true' />
+              {t.controlPanel.generateModes.applyChanges()}
+            </>
+          )}
         </TooltipTrigger>
         <TooltipContent>
           {props.primaryMode === 'fresh'
@@ -65,30 +75,33 @@ export function GenerateButton(props: GenerateButtonProps) {
         <DropdownMenuTrigger
           as={Button<'button'>}
           type='button'
-          disabled={props.isDisabled}
+          disabled={!props.canRun('fresh') && !props.canRun('in_place_changed')}
           variant='outline'
           size='sm'
           aria-label={t.controlPanel.generateModes.open()}
-          class='size-9 shrink-0 rounded-l-none rounded-r-full border-l px-0 shadow-xs'
+          class='size-9 shrink-0 rounded-l-none rounded-r-full border-l px-0 shadow-xs group-data-ready/action:border-foreground motion-reduce:transition-none'
         >
           <ChevronUpIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent class='w-72 p-1'>
           <DropdownMenuItem
-            disabled={!props.hasSession || !props.hasEnabledStages}
+            disabled={!props.canRun('in_place_changed')}
             onSelect={() => select('in_place_changed')}
           >
             <RefreshCwIcon class='size-4' />
             {t.controlPanel.generateModes.inPlaceChanged()}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={!props.hasSession || !props.hasEnabledStages}
+            disabled={!props.canRun('duplicate_changed')}
             onSelect={() => select('duplicate_changed')}
           >
             <CopyPlusIcon class='size-4' />
             {t.controlPanel.generateModes.duplicateChanged()}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => select('fresh')}>
+          <DropdownMenuItem
+            disabled={!props.canRun('fresh')}
+            onSelect={() => select('fresh')}
+          >
             <PlusIcon class='size-4' />
             {t.controlPanel.generateModes.fresh()}
           </DropdownMenuItem>

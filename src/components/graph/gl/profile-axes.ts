@@ -14,10 +14,8 @@ import { BatchedText, Text } from 'troika-three-text';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { PROFILE_ATTRIBUTES } from '@/lib/attribute-profiles';
 import {
-  PROFILE_AXIS_STEP,
-  profileX,
+  profileAxisX,
   type AttributeProfileLayout,
 } from '@/components/graph/layouts/attribute-profile-layout';
 import {
@@ -52,9 +50,10 @@ export function createProfileAxes(props: {
     ((camera: OrthographicCamera, zoom: number) => void) | undefined;
   createEffect(() => {
     const layout = props.layout();
-    if (!layout) return;
-    const first = profileX(0);
-    const last = profileX(PROFILE_ATTRIBUTES.length - 1);
+    if (!layout || layout.attributes.length === 0) return;
+    const axisCount = layout.attributes.length;
+    const first = profileAxisX(layout, 0);
+    const last = profileAxisX(layout, axisCount - 1);
     const grid = new Group();
     const lineMaterial = createFatLineMaterial({
       color: 0xffffff,
@@ -87,8 +86,8 @@ export function createProfileAxes(props: {
       positions.push(first, -y, 0, last, -y, 0);
     }
     const axisSegmentOffset = layout.ticks.length;
-    for (let axis = 0; axis < PROFILE_ATTRIBUTES.length; axis++) {
-      const x = profileX(axis);
+    for (let axis = 0; axis < axisCount; axis++) {
+      const x = profileAxisX(layout, axis);
       positions.push(x, 0, 0, x, -layout.height, 0);
     }
     const { colorBuffer: gridColorBuffer } = lines(positions);
@@ -146,16 +145,20 @@ export function createProfileAxes(props: {
       labels.addText(member);
       return member;
     }
-    const attributes = PROFILE_ATTRIBUTES.map((name, axis) => ({
+    const attributes = layout.attributes.map((name, axis) => ({
       axis,
-      x: profileX(axis),
+      x: profileAxisX(layout, axis),
       upper: label(name + '+', Math.PI / 4),
       lower: label(name + '-', -Math.PI / 4),
     }));
     const ticks = layout.ticks.map(({ value, y }) => ({
       y,
       text: label(
-        value === 0 ? '±0' : value > 0 ? '+' + value : String(value),
+        value === 0 && layout.enableZScoring
+          ? '±0'
+          : value > 0
+            ? '+' + value
+            : String(value),
         0,
         'right',
       ),
@@ -239,7 +242,9 @@ export function createProfileAxes(props: {
       const selectedAxis =
         selectedPoint === null
           ? -1
-          : Math.round(selectedPoint.x / PROFILE_AXIS_STEP);
+          : layout.axisStep > 0
+            ? Math.round(selectedPoint.x / layout.axisStep)
+            : 0;
       const nearestTick =
         selectedPoint === null
           ? undefined
@@ -255,7 +260,7 @@ export function createProfileAxes(props: {
         );
       }
 
-      for (let axis = 0; axis < PROFILE_ATTRIBUTES.length; axis++) {
+      for (let axis = 0; axis < axisCount; axis++) {
         writeSegmentColor(
           gridColors,
           axisSegmentOffset + axis,

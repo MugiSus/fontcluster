@@ -150,9 +150,7 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
     for (const [index, point] of pointData.entries()) {
       indexByKey.set(point.key, index);
       positions[index * 3] = point.x;
-      // Graph space is y-down; negate so the world is y-up for the camera.
       positions[index * 3 + 1] = -point.y;
-      positions[index * 3 + 2] = 0;
     }
 
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
