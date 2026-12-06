@@ -125,17 +125,24 @@ export function useGraphViewport(
   };
 
   let latestViewBox = initialViewBox;
+  let shouldNotifyViewportChange = false;
   const getCurrentViewBox = () => latestViewBox;
 
   const commitViewBox = () => {
+    const shouldNotify = shouldNotifyViewportChange;
+    shouldNotifyViewportChange = false;
     batch(() => {
       setViewBox(latestViewBox);
-      props.onViewportChange(getViewBoxCenter(latestViewBox));
+      if (shouldNotify) props.onViewportChange(getViewBoxCenter(latestViewBox));
     });
   };
 
-  const queueViewBoxUpdate = (nextViewBox: GraphViewBox) => {
+  const queueViewBoxUpdate = (
+    nextViewBox: GraphViewBox,
+    shouldNotifyChange = false,
+  ) => {
     latestViewBox = nextViewBox;
+    if (shouldNotifyChange) shouldNotifyViewportChange = true;
     // Motion updates inertia before preRender and draws WebGL in render.
     // Its queue coalesces input without adding another animation frame.
     frame.preRender(commitViewBox);
@@ -147,6 +154,7 @@ export function useGraphViewport(
       (nextViewBox) => {
         stopInertia();
         cancelFrame(commitViewBox);
+        shouldNotifyViewportChange = false;
         // Keep layout geometry and its camera framing in the same paint.
         latestViewBox = nextViewBox;
         setViewBox(nextViewBox);
@@ -158,6 +166,7 @@ export function useGraphViewport(
   onCleanup(() => {
     stopInertia();
     cancelFrame(commitViewBox);
+    shouldNotifyViewportChange = false;
   });
 
   const zoomFactor = createMemo(() => {
@@ -237,6 +246,7 @@ export function useGraphViewport(
         deltaX: delta.x,
         deltaY: delta.y,
       }),
+      true,
     );
   };
 

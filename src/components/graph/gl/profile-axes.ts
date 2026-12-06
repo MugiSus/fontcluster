@@ -49,8 +49,7 @@ export function createProfileAxes(props: {
     props.colorSpace === 'display-p3' ? DisplayP3ColorSpace : SRGBColorSpace;
   const group = new Group();
   let positionLabels:
-    | ((camera: OrthographicCamera, zoom: number) => void)
-    | undefined;
+    ((camera: OrthographicCamera, zoom: number) => void) | undefined;
   createEffect(() => {
     const layout = props.layout();
     if (!layout) return;

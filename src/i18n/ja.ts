@@ -144,6 +144,13 @@ export const ja: Dictionary = {
     emptyState: {
       title: 'データがありません',
       hint: '処理を完了するとここにグラフが表示されます',
+      attributeProfileTitle: '属性の平行座標を表示できません',
+      attributeProfileHint:
+        'このセッションを再計算すると、属性の平行座標を表示できます',
+      scatterPlotTitle: '散布図を表示できません',
+      scatterPlotHint: 'このセッションを再計算すると、散布図を表示できます',
+      treeTitle: '樹形図を表示できません',
+      treeHint: 'このセッションを再計算すると、樹形図を表示できます',
     },
     selectedFontActions: {
       copy: 'コピー',

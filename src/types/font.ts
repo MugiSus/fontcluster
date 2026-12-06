@@ -69,13 +69,22 @@ export interface ClusteringData {
   two?: [number, number];
 }
 
+export interface AttributeScores {
+  default?: Record<string, number>;
+  custom?: Record<string, number>;
+}
+
+export interface AnalysisData {
+  attributes?: AttributeScores | null;
+}
+
 export interface ComputedData {
   rendered_text?: string | null;
+  analysis?: AnalysisData | null;
   clustering?: ClusteringData | null;
 }
 
 export interface FontItem {
-  attribute_scores?: number[];
   meta: FontMetadata;
   computed?: ComputedData | null;
 }

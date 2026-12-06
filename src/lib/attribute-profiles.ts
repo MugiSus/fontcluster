@@ -13,11 +13,15 @@ export const PROFILE_ATTRIBUTES = EMPHASIS_ATTRIBUTES.filter(
 
 export function attributeProfiles(fonts: FontItemRecord) {
   const rows = Object.values(fonts).flatMap((item) => {
-    const scores = item.attribute_scores;
-    return scores?.length === PROFILE_ATTRIBUTES.length &&
-      scores.every(Number.isFinite)
-      ? [{ item, scores }]
-      : [];
+    const scoresByAttribute = item.computed?.analysis?.attributes?.default;
+    if (!scoresByAttribute) return [];
+    const scores: number[] = [];
+    for (const attribute of PROFILE_ATTRIBUTES) {
+      const score = scoresByAttribute[attribute];
+      if (score === undefined || !Number.isFinite(score)) return [];
+      scores.push(score);
+    }
+    return [{ item, scores }];
   });
   // The reference population is the complete set of valid session profiles.
   // D3's deviation uses n-1, so convert it to the population deviation.

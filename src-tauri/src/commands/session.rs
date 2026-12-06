@@ -59,8 +59,7 @@ pub async fn load_session(
             .clone()
     };
     let directory = AppState::resolve_session_dir(&session_id)?;
-    let fonts =
-        crate::commands::font::read_font_items(&session_id, &config.algorithm.analysis.model_id)?;
+    let fonts = crate::commands::font::read_font_items(&session_id)?;
     let dendrogram = if config.status.process_status == ProcessStatus::Clustered {
         Some(load_dendrogram(&directory)?)
     } else {

@@ -8,7 +8,7 @@
 
 use crate::commands::progress::progress_events;
 use crate::config::{
-    ClusterStat, ClusteringConfig, ClusteringData, ClusteringMethod, ClusteringStats, ComputedData,
+    ClusterStat, ClusteringConfig, ClusteringData, ClusteringMethod, ClusteringStats,
     DendrogramData, DendrogramMerge, ProgressStage,
 };
 use crate::core::optimal_leaf_ordering::{optimize_leaf_order, ordered_leaves};
@@ -190,10 +190,7 @@ pub async fn cluster_all(
         for (i, id) in dendrogram.ids.iter().enumerate() {
             let meta = load_font_metadata(&session_dir_for_second, id)?;
             let mut computed =
-                load_computed_data(&session_dir_for_second, id).unwrap_or(ComputedData {
-                    rendered_text: None,
-                    clustering: None,
-                });
+                load_computed_data(&session_dir_for_second, id).unwrap_or_default();
             computed.clustering = Some(ClusteringData {
                 k: labels[i],
                 join_height: join_heights[i],

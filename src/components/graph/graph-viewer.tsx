@@ -1,14 +1,6 @@
 import { useFontList } from '@/components/list/use-font-list';
 import { GraphListOverlay } from '@/components/list/graph-list-overlay';
-import {
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from 'solid-js';
+import { Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { CircleSlash2Icon, LoaderIcon } from 'lucide-solid';
 import { useI18n } from '@/i18n';
 import { appState } from '@/store';
@@ -33,7 +25,6 @@ import {
   SAMPLE_IMAGE_BOX_WIDTH_PX,
 } from './constants';
 import { fontPoints, getGraphPointByKey } from './font-point-index';
-import { getViewBoxCenter } from './viewbox';
 import { PROFILE_ATTRIBUTES } from '@/lib/attribute-profiles';
 import {
   PROFILE_AXIS_STEP,
@@ -115,9 +106,7 @@ export function GraphViewer(props: GraphViewerProps) {
       return layout?.mode === 'scatter-plot' ? layout.origin : undefined;
     },
     resetZoom: () => (activeGraphLayout()?.mode === 'scatter-plot' ? 2.5 : 1),
-    onViewportChange: (center) => {
-      if (!profileLayout()) selection.selectNearestPoint(center);
-    },
+    onViewportChange: (center) => selection.selectNearestPoint(center),
     isMousePanEnabled: () => props.toolMode === 'drag',
     onTap: (event) => selection.selectFromMouseEvent(event),
   });
@@ -193,19 +182,6 @@ export function GraphViewer(props: GraphViewerProps) {
     },
     copySelectedFont: (options) => props.copySelectedFont(options),
   });
-
-  // Include layout entry, reset and filter changes. A click or list selection
-  // alone must not cause the camera to select the center again.
-  createEffect(
-    on(
-      () =>
-        profileLayout() && [viewport.viewBox(), appState.fonts.filteredKeys],
-      (profileView) => {
-        if (profileView)
-          selection.selectNearestPoint(getViewBoxCenter(viewport.viewBox()));
-      },
-    ),
-  );
 
   const previewKey = createMemo(() => {
     if (!profileLayout()) return selection.selectedKey();
@@ -454,6 +430,32 @@ export function GraphViewer(props: GraphViewerProps) {
     }
   };
 
+  const emptyStateMessage = createMemo(() => {
+    if (Object.keys(appState.fonts.displayData).length === 0) {
+      return {
+        title: t.graph.emptyState.title(),
+        hint: t.graph.emptyState.hint(),
+      };
+    }
+    switch (appState.ui.graphMode) {
+      case 'attribute-profile':
+        return {
+          title: t.graph.emptyState.attributeProfileTitle(),
+          hint: t.graph.emptyState.attributeProfileHint(),
+        };
+      case 'scatter-plot':
+        return {
+          title: t.graph.emptyState.scatterPlotTitle(),
+          hint: t.graph.emptyState.scatterPlotHint(),
+        };
+      default:
+        return {
+          title: t.graph.emptyState.treeTitle(),
+          hint: t.graph.emptyState.treeHint(),
+        };
+    }
+  });
+
   return (
     <div
       class='relative flex size-full items-center justify-center bg-background'
@@ -478,8 +480,8 @@ export function GraphViewer(props: GraphViewerProps) {
             fallback={
               <div class='flex size-full flex-col items-center justify-center text-sm text-muted-foreground'>
                 <CircleSlash2Icon class='mb-4 size-6' />
-                <h2>{t.graph.emptyState.title()}</h2>
-                <p class='text-xs'>{t.graph.emptyState.hint()}</p>
+                <h2>{emptyStateMessage().title}</h2>
+                <p class='text-xs'>{emptyStateMessage().hint}</p>
               </div>
             }
           >

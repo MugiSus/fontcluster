@@ -1,16 +1,8 @@
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  Show,
-  type JSX,
-} from 'solid-js';
-import { PROFILE_ATTRIBUTES } from '@/lib/attribute-profiles';
+import { batch, createEffect, createSignal, Show, type JSX } from 'solid-js';
 import { GraphControls } from './controls';
 import { GraphFilterDock } from './filter-dock';
 import { GraphViewer, type ViewportControls } from './graph-viewer';
-import { appState, type GraphMode } from '@/store';
+import { appState } from '@/store';
 import {
   setActiveGraphWeights,
   setGraphMode,
@@ -18,7 +10,7 @@ import {
 } from '@/commands/graph';
 import { type FontItem, type RenderFontPreview } from '@/types/font';
 import { type CopySelectedFont, type GraphToolMode } from './types';
-import { availableGraphModes as collectAvailableGraphModes } from '@/lib/graph-modes';
+import { GRAPH_MODE_ORDER } from '@/lib/graph-modes';
 
 interface GraphContentProps {
   sessionKey: string;
@@ -44,23 +36,6 @@ export function GraphContent(props: GraphContentProps) {
     createSignal<ViewportControls | null>(null);
   const sessionWeights = () => appState.session.algorithm.rendering.weights;
 
-  // The scatter layout needs per-font coordinates; sessions clustered before
-  // `clustering.two` existed have none until they re-cluster.
-  const isScatterAvailable = createMemo(() =>
-    Object.values(appState.fonts.displayData).some(
-      (item) => item.computed?.clustering?.two != null,
-    ),
-  );
-  const availableGraphModes = createMemo<GraphMode[]>(() =>
-    collectAvailableGraphModes(
-      appState.dendrogram !== null,
-      isScatterAvailable(),
-      Object.values(appState.fonts.displayData).some(
-        (item) => item.attribute_scores?.length === PROFILE_ATTRIBUTES.length,
-      ),
-    ),
-  );
-
   createEffect(() => {
     const weights = sessionWeights();
     if (weights.length > 0) {
@@ -68,18 +43,6 @@ export function GraphContent(props: GraphContentProps) {
         setActiveGraphWeights(weights);
         setVisibleGraphClusters([]);
       });
-    }
-  });
-
-  // Keep the selected mode valid for the loaded session. Skipping the cleared
-  // intermediate payload prevents session switches and re-cluster refreshes
-  // from changing modes before the replacement data arrives.
-  createEffect(() => {
-    if (appState.ui.isSessionLoading) return;
-    const modes = availableGraphModes();
-    const fallbackMode = modes[0];
-    if (fallbackMode && !modes.includes(appState.ui.graphMode)) {
-      setGraphMode(fallbackMode);
     }
   });
 
@@ -115,7 +78,6 @@ export function GraphContent(props: GraphContentProps) {
           showList={showList()}
           showGlow={showGlow()}
           graphMode={appState.ui.graphMode}
-          canCycleGraphMode={availableGraphModes().length > 1}
           zoomControls={viewportControls()}
           isFilterOpen={isFilterOpen()}
           onToggleFilter={() => setIsFilterOpen((open) => !open)}
@@ -126,9 +88,11 @@ export function GraphContent(props: GraphContentProps) {
           onToggleGlow={() => setShowGlow((shown) => !shown)}
           onToggleList={() => setShowList((shown) => !shown)}
           onCycleGraphMode={() => {
-            const modes = availableGraphModes();
             const nextMode =
-              modes[(modes.indexOf(appState.ui.graphMode) + 1) % modes.length];
+              GRAPH_MODE_ORDER[
+                (GRAPH_MODE_ORDER.indexOf(appState.ui.graphMode) + 1) %
+                  GRAPH_MODE_ORDER.length
+              ];
             if (nextMode) setGraphMode(nextMode);
           }}
         />

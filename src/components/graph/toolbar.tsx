@@ -38,7 +38,6 @@ interface GraphToolbarProps {
   showGlow: boolean;
   showList: boolean;
   graphMode: GraphMode;
-  canCycleGraphMode: boolean;
   isFilterOpen: boolean;
   onToolModeChange: (mode: GraphToolMode) => void;
   onToggleImages: () => void;
@@ -105,34 +104,32 @@ export function GraphToolbar(props: GraphToolbarProps) {
 
   return (
     <div class='pointer-events-auto flex max-h-[calc(100dvh-7rem)] flex-col items-center gap-1 overflow-y-auto overscroll-contain rounded-full border border-border/50 bg-background/50 text-muted-foreground shadow-inner-background backdrop-blur-md *:shrink-0'>
-      <Show when={props.canCycleGraphMode}>
-        <Tooltip placement='left'>
-          <TooltipTrigger
-            as={Button<'button'>}
-            variant='ghost'
-            size='icon'
-            class='size-8 rounded-full text-muted-foreground shadow-none hover:bg-accent/80 hover:text-foreground'
-            aria-label={graphModeLabel()}
-            onClick={() => props.onCycleGraphMode()}
-          >
-            <Switch fallback={<WaypointsIcon class='size-4' />}>
-              <Match when={props.graphMode === 'attribute-profile'}>
-                <ChartSplineIcon class='size-4' />
-              </Match>
-              <Match when={props.graphMode === 'scatter-plot'}>
-                <ChartScatterIcon class='size-4' />
-              </Match>
-              <Match when={props.graphMode === 'radial-tree'}>
-                <WaypointsIcon class='size-4' />
-              </Match>
-              <Match when={props.graphMode === 'horizontal-tree'}>
-                <GitForkIcon class='size-4 -rotate-90' />
-              </Match>
-            </Switch>
-          </TooltipTrigger>
-          <TooltipContent>{graphModeLabel()}</TooltipContent>
-        </Tooltip>
-      </Show>
+      <Tooltip placement='left'>
+        <TooltipTrigger
+          as={Button<'button'>}
+          variant='ghost'
+          size='icon'
+          class='size-8 rounded-full text-muted-foreground shadow-none hover:bg-accent/80 hover:text-foreground'
+          aria-label={graphModeLabel()}
+          onClick={() => props.onCycleGraphMode()}
+        >
+          <Switch fallback={<WaypointsIcon class='size-4' />}>
+            <Match when={props.graphMode === 'attribute-profile'}>
+              <ChartSplineIcon class='size-4' />
+            </Match>
+            <Match when={props.graphMode === 'scatter-plot'}>
+              <ChartScatterIcon class='size-4' />
+            </Match>
+            <Match when={props.graphMode === 'radial-tree'}>
+              <WaypointsIcon class='size-4' />
+            </Match>
+            <Match when={props.graphMode === 'horizontal-tree'}>
+              <GitForkIcon class='size-4 -rotate-90' />
+            </Match>
+          </Switch>
+        </TooltipTrigger>
+        <TooltipContent>{graphModeLabel()}</TooltipContent>
+      </Tooltip>
 
       <div class='pointer-events-none w-4 border-t' />
 

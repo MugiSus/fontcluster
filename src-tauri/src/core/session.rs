@@ -1134,11 +1134,7 @@ pub fn load_computed_data(session_dir: &Path, safe_name: &str) -> Result<Compute
 pub fn load_font_data(session_dir: &Path, safe_name: &str) -> Result<FontData> {
     let meta = load_font_metadata(session_dir, safe_name)?;
     let computed = load_computed_data(session_dir, safe_name).ok();
-    Ok(FontData {
-        meta,
-        computed,
-        attribute_scores: None,
-    })
+    Ok(FontData { meta, computed })
 }
 
 /// Writes the full dendrogram of a clustering run as `dendrogram.json`.

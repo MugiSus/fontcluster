@@ -156,6 +156,14 @@ export const en = {
     emptyState: {
       title: 'No Results',
       hint: 'Complete processing to see results',
+      attributeProfileTitle: 'Attribute profiles unavailable',
+      attributeProfileHint:
+        'Re-run analysis on this session to view attribute profiles',
+      scatterPlotTitle: 'Scatter plot unavailable',
+      scatterPlotHint:
+        'Re-run clustering on this session to view the scatter plot',
+      treeTitle: 'Tree view unavailable',
+      treeHint: 'Re-run clustering on this session to view the tree',
     },
     selectedFontActions: {
       copy: 'Copy family name',

@@ -7,9 +7,9 @@ interface GraphModeCapabilities {
 
 export const GRAPH_MODE_ORDER: readonly GraphMode[] = [
   'scatter-plot',
-  'attribute-profile',
   'radial-tree',
   'horizontal-tree',
+  'attribute-profile',
 ];
 
 export const GRAPH_MODE_CAPABILITIES: Record<GraphMode, GraphModeCapabilities> =
@@ -28,18 +28,3 @@ export const GRAPH_MODE_CAPABILITIES: Record<GraphMode, GraphModeCapabilities> =
       canSelectMergeNodes: false,
     },
   };
-
-export function availableGraphModes(
-  hasDendrogram: boolean,
-  hasScatter: boolean,
-  hasAttributes = false,
-): GraphMode[] {
-  const sources = {
-    dendrogram: hasDendrogram,
-    scatter: hasScatter,
-    attributes: hasAttributes,
-  };
-  return GRAPH_MODE_ORDER.filter(
-    (mode) => sources[GRAPH_MODE_CAPABILITIES[mode].source],
-  );
-}
