@@ -71,7 +71,7 @@ export function ControlDrawer() {
             );
           }}
           inert={Drawer.useContext().transitionState() === 'closing'}
-          class='fixed inset-y-0 left-0 z-50 flex w-80 max-w-[calc(100%-1.25rem)] flex-col border-r bg-background text-foreground shadow-xl outline-hidden contain-layout after:pointer-events-none after:absolute after:inset-y-0 after:right-full after:w-1/2 after:bg-inherit data-transitioning:transition-transform data-transitioning:duration-200 motion-reduce:duration-0'
+          class='fixed inset-y-0 left-0 z-50 flex w-80 max-w-[calc(100%-1.25rem)] flex-col border-r border-border/50 bg-background text-foreground shadow-xl outline-hidden contain-layout after:pointer-events-none after:absolute after:inset-y-0 after:right-full after:w-1/2 after:bg-inherit data-transitioning:transition-transform data-transitioning:duration-200 motion-reduce:duration-0'
         >
           <Drawer.Close
             class={`absolute left-full ${edgeHandleClass}`}

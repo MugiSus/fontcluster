@@ -1,4 +1,5 @@
 import {
+  CheckIcon,
   ChevronUpIcon,
   CopyPlusIcon,
   PlusIcon,
@@ -55,9 +56,14 @@ export function GenerateButton(props: GenerateButtonProps) {
           class='relative flex min-w-0 flex-1 items-center gap-2 rounded-l-full rounded-r-none border-r-0 text-sm font-black tabular-nums shadow-xs group-data-ready/action:border-white motion-reduce:transition-none'
           onClick={() => select(props.primaryMode)}
         >
-          {props.primaryMode === 'fresh'
-            ? t.controlPanel.generateModes.generate()
-            : t.controlPanel.generateModes.applyChanges()}
+          {props.primaryMode === 'fresh' ? (
+            t.controlPanel.generateModes.generate()
+          ) : (
+            <>
+              <CheckIcon aria-hidden='true' />
+              {t.controlPanel.generateModes.applyChanges()}
+            </>
+          )}
         </TooltipTrigger>
         <TooltipContent>
           {props.primaryMode === 'fresh'
