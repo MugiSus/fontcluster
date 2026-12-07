@@ -460,25 +460,21 @@ export function GraphViewer(props: GraphViewerProps) {
   const emptyStateMessage = createMemo(() => {
     if (!hasDisplayData()) {
       return {
-        title: t.graph.emptyState.title(),
-        hint: t.graph.emptyState.hint(),
+        title: t.graph.emptyState.noData.title(),
+        hint: t.graph.emptyState.noData.hint(),
       };
     }
     switch (appState.ui.graphMode) {
       case 'attribute-profile':
         return {
-          title: t.graph.emptyState.attributeProfileTitle(),
-          hint: t.graph.emptyState.attributeProfileHint(),
+          title: t.graph.emptyState.analysisIncomplete.title(),
+          hint: t.graph.emptyState.analysisIncomplete.hint(),
         };
       case 'scatter-plot':
-        return {
-          title: t.graph.emptyState.scatterPlotTitle(),
-          hint: t.graph.emptyState.scatterPlotHint(),
-        };
       default:
         return {
-          title: t.graph.emptyState.treeTitle(),
-          hint: t.graph.emptyState.treeHint(),
+          title: t.graph.emptyState.clusteringIncomplete.title(),
+          hint: t.graph.emptyState.clusteringIncomplete.hint(),
         };
     }
   });
@@ -543,9 +539,7 @@ export function GraphViewer(props: GraphViewerProps) {
       >
         <GraphGlLayer
           ariaLabel={
-            profileLayout()
-              ? t.graph.bottomToolbar.attributeProfile()
-              : undefined
+            profileLayout() ? t.graph.modes.attributeChart() : undefined
           }
           list={fontList}
           layout={activeGraphLayout}

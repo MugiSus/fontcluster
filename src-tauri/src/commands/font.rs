@@ -8,7 +8,7 @@
 
 mod preview_cache;
 
-use crate::config::{FontData, FontMetadata, FontSource, RenderConfig};
+use crate::config::{FontData, FontMetadata, FontSource, FontStyle, RenderConfig};
 use crate::core::google_fonts_downloader::download_google_font_subset;
 use crate::core::{session::load_font_data, AppState};
 use crate::error::{AppError, Result};
@@ -79,6 +79,7 @@ struct SystemFontFace {
     path: PathBuf,
     font_index: u32,
     weight: i32,
+    style: fontdb::Style,
     families: Vec<String>,
 }
 
@@ -111,6 +112,7 @@ impl SystemFontResolver {
                 path,
                 font_index: face.index,
                 weight: face.weight.0 as i32,
+                style: face.style,
                 families: face
                     .families
                     .iter()
@@ -139,7 +141,7 @@ impl SystemFontResolver {
         let face = self
             .faces
             .iter()
-            .find(|face| {
+            .filter(|face| {
                 (face.weight - font.weight).abs() <= 50
                     && face.families.iter().any(|family| {
                         family == &font.family_name
@@ -150,6 +152,15 @@ impl SystemFontResolver {
                                 .any(|name| name == family)
                     })
             })
+            .filter_map(|face| {
+                font.font_style
+                    .face_styles()
+                    .iter()
+                    .position(|s| *s == face.style)
+                    .map(|rank| (rank, face))
+            })
+            .min_by_key(|(rank, face)| (*rank, (face.weight - font.weight).abs()))
+            .map(|(_, face)| face)
             .ok_or_else(|| {
                 AppError::Processing(format!("Failed to resolve system font {}", font.font_name))
             })?;
@@ -249,6 +260,10 @@ fn load_preview_font(
     let mut hasher = DefaultHasher::new();
     font.family_name.hash(&mut hasher);
     font.weight.hash(&mut hasher);
+    // Preserve existing upright subset cache keys.
+    if font.font_style == FontStyle::Italic {
+        font.font_style.hash(&mut hasher);
+    }
     text.hash(&mut hasher);
     let key = format!("subset-{:016x}.font", hasher.finish());
     if let Some(mut file) =
@@ -259,7 +274,8 @@ fn load_preview_font(
         return Ok((bytes, 0));
     }
 
-    let bytes = download_google_font_subset(&font.family_name, font.weight, &text)?;
+    let bytes =
+        download_google_font_subset(&font.family_name, font.weight, font.font_style, &text)?;
     let mut file = tempfile::NamedTempFile::new_in(cache_dir.parent().unwrap_or(cache_dir))?;
     file.write_all(&bytes)?;
     preview_cache_state.with_cache(cache_dir, |cache| cache.insert_file(&key, file))?;

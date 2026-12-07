@@ -17,6 +17,7 @@ import { createMemo, Match, Show, Switch } from 'solid-js';
 import { appState, type GraphMode } from '@/store';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/i18n';
+import { effectiveRenderingWeights } from '@/constants/session';
 import { Button } from '@/components/ui/button';
 import {
   dotVariants,
@@ -60,9 +61,12 @@ export function GraphToolbar(props: GraphToolbarProps) {
   // false positive the old length compare hit while a session was still loading.
   const isFilterActive = createMemo(() => {
     const activeWeights = new Set(appState.ui.activeGraphWeights);
-    const sessionWeights = appState.session.algorithm.rendering.weights;
+    const sessionWeights = effectiveRenderingWeights(
+      appState.session.algorithm.rendering,
+    );
     return (
       appState.ui.searchQuery.length > 0 ||
+      appState.ui.graphStyleFilter !== null ||
       sessionWeights.some((weight) => !activeWeights.has(weight)) ||
       appState.ui.visibleGraphClusters.length > 0
     );
@@ -70,13 +74,13 @@ export function GraphToolbar(props: GraphToolbarProps) {
   const graphModeLabel = () => {
     switch (props.graphMode) {
       case 'horizontal-tree':
-        return t.graph.bottomToolbar.horizontalTreeMode();
+        return t.graph.modes.horizontalTree();
       case 'attribute-profile':
-        return t.graph.bottomToolbar.attributeProfile();
+        return t.graph.modes.attributeChart();
       case 'scatter-plot':
-        return t.graph.bottomToolbar.scatterPlotMode();
+        return t.graph.modes.scatterPlot();
       default:
-        return t.graph.bottomToolbar.radialTreeMode();
+        return t.graph.modes.radialTree();
     }
   };
 
@@ -147,13 +151,11 @@ export function GraphToolbar(props: GraphToolbarProps) {
             as={ToggleGroupItem<'button'>}
             value='images'
             class={toggleItemClass}
-            aria-label={t.graph.bottomToolbar.showSampleImages()}
+            aria-label={t.graph.toolbar.sampleImages()}
           >
             <ImageIcon class='size-4' />
           </TooltipTrigger>
-          <TooltipContent>
-            {t.graph.bottomToolbar.showSampleImages()}
-          </TooltipContent>
+          <TooltipContent>{t.graph.toolbar.sampleImages()}</TooltipContent>
         </Tooltip>
 
         <Tooltip placement='left'>
@@ -161,13 +163,11 @@ export function GraphToolbar(props: GraphToolbarProps) {
             as={ToggleGroupItem<'button'>}
             value='fontNames'
             class={toggleItemClass}
-            aria-label={t.graph.bottomToolbar.showFontNames()}
+            aria-label={t.graph.toolbar.fontNames()}
           >
             <TagIcon class='size-4' />
           </TooltipTrigger>
-          <TooltipContent>
-            {t.graph.bottomToolbar.showFontNames()}
-          </TooltipContent>
+          <TooltipContent>{t.graph.toolbar.fontNames()}</TooltipContent>
         </Tooltip>
 
         <Tooltip placement='left'>
@@ -175,11 +175,11 @@ export function GraphToolbar(props: GraphToolbarProps) {
             as={ToggleGroupItem<'button'>}
             value='glow'
             class={toggleItemClass}
-            aria-label={t.graph.bottomToolbar.glowMode()}
+            aria-label={t.graph.toolbar.glow()}
           >
             <TelescopeIcon class='size-4' />
           </TooltipTrigger>
-          <TooltipContent>{t.graph.bottomToolbar.glowMode()}</TooltipContent>
+          <TooltipContent>{t.graph.toolbar.glow()}</TooltipContent>
         </Tooltip>
 
         <Tooltip placement='left'>
@@ -187,11 +187,11 @@ export function GraphToolbar(props: GraphToolbarProps) {
             as={ToggleGroupItem<'button'>}
             value='list'
             class={toggleItemClass}
-            aria-label={t.graph.bottomToolbar.showList()}
+            aria-label={t.graph.toolbar.sampleList()}
           >
             <ListIcon class='size-4' />
           </TooltipTrigger>
-          <TooltipContent>{t.graph.bottomToolbar.showList()}</TooltipContent>
+          <TooltipContent>{t.graph.toolbar.sampleList()}</TooltipContent>
         </Tooltip>
 
         <Tooltip placement='left'>
@@ -199,11 +199,11 @@ export function GraphToolbar(props: GraphToolbarProps) {
             as={ToggleGroupItem<'button'>}
             value='samples'
             class={toggleItemClass}
-            aria-label={t.graph.bottomToolbar.showSamples()}
+            aria-label={t.graph.toolbar.textPreview()}
           >
             <TypeIcon class='size-4' />
           </TooltipTrigger>
-          <TooltipContent>{t.graph.bottomToolbar.showSamples()}</TooltipContent>
+          <TooltipContent>{t.graph.toolbar.textPreview()}</TooltipContent>
         </Tooltip>
       </ToggleGroup>
 
@@ -224,11 +224,11 @@ export function GraphToolbar(props: GraphToolbarProps) {
             as={ToggleGroupItem<'button'>}
             value='select'
             class={toggleItemClass}
-            aria-label={t.graph.bottomToolbar.select()}
+            aria-label={t.graph.toolbar.select()}
           >
             <MousePointer2Icon class='size-4' />
           </TooltipTrigger>
-          <TooltipContent>{t.graph.bottomToolbar.select()}</TooltipContent>
+          <TooltipContent>{t.graph.toolbar.select()}</TooltipContent>
         </Tooltip>
 
         <Tooltip placement='left'>
@@ -236,11 +236,11 @@ export function GraphToolbar(props: GraphToolbarProps) {
             as={ToggleGroupItem<'button'>}
             value='drag'
             class={toggleItemClass}
-            aria-label={t.graph.bottomToolbar.drag()}
+            aria-label={t.graph.toolbar.move()}
           >
             <HandIcon class='size-4' />
           </TooltipTrigger>
-          <TooltipContent>{t.graph.bottomToolbar.drag()}</TooltipContent>
+          <TooltipContent>{t.graph.toolbar.move()}</TooltipContent>
         </Tooltip>
 
         <Tooltip placement='left'>
@@ -248,11 +248,11 @@ export function GraphToolbar(props: GraphToolbarProps) {
             as={ToggleGroupItem<'button'>}
             value='zoom'
             class={toggleItemClass}
-            aria-label={t.graph.bottomToolbar.zoom()}
+            aria-label={t.graph.toolbar.zoom()}
           >
             <ZoomInIcon class='size-4' />
           </TooltipTrigger>
-          <TooltipContent>{t.graph.bottomToolbar.zoom()}</TooltipContent>
+          <TooltipContent>{t.graph.toolbar.zoom()}</TooltipContent>
         </Tooltip>
       </ToggleGroup>
       <div class='pointer-events-none w-4 border-t' />
@@ -268,7 +268,7 @@ export function GraphToolbar(props: GraphToolbarProps) {
             isFilterActive() && 'text-foreground',
           )}
           aria-pressed={props.isFilterOpen}
-          aria-label={t.graph.bottomToolbar.filter()}
+          aria-label={t.graph.toolbar.filter()}
           onClick={() => props.onToggleFilter()}
         >
           <FilterIcon class='size-4' />
@@ -281,7 +281,7 @@ export function GraphToolbar(props: GraphToolbarProps) {
             <span class={cn(dotVariants({ side: 'right' }), 'bg-foreground')} />
           </Show>
         </TooltipTrigger>
-        <TooltipContent>{t.graph.bottomToolbar.filter()}</TooltipContent>
+        <TooltipContent>{t.graph.toolbar.filter()}</TooltipContent>
       </Tooltip>
     </div>
   );

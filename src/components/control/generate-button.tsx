@@ -58,19 +58,19 @@ export function GenerateButton(props: GenerateButtonProps) {
           {props.primaryMode === 'fresh' ? (
             <>
               <PlusIcon aria-hidden='true' />
-              {t.controlPanel.generateModes.generate()}
+              {t.controlPanel.generate.fresh()}
             </>
           ) : (
             <>
               <CheckIcon aria-hidden='true' />
-              {t.controlPanel.generateModes.applyChanges()}
+              {t.controlPanel.generate.apply()}
             </>
           )}
         </TooltipTrigger>
         <TooltipContent>
           {props.primaryMode === 'fresh'
-            ? t.controlPanel.generateModes.fresh()
-            : t.controlPanel.generateModes.inPlaceChanged()}
+            ? t.controlPanel.generate.fresh()
+            : t.controlPanel.generate.inPlaceChanged()}
         </TooltipContent>
       </Tooltip>
 
@@ -81,7 +81,7 @@ export function GenerateButton(props: GenerateButtonProps) {
           disabled={!props.canRun('fresh') && !props.canRun('in_place_changed')}
           variant='outline'
           size='sm'
-          aria-label={t.controlPanel.generateModes.open()}
+          aria-label={t.controlPanel.generate.chooseMode()}
           class='size-9 shrink-0 rounded-l-none rounded-r-full border-l px-0 shadow-xs group-data-ready/action:border-foreground group-data-ready/action:border-l-input motion-reduce:transition-none'
         >
           <ChevronUpIcon />
@@ -92,21 +92,21 @@ export function GenerateButton(props: GenerateButtonProps) {
             onSelect={() => select('in_place_changed')}
           >
             <RefreshCwIcon class='size-4' />
-            {t.controlPanel.generateModes.inPlaceChanged()}
+            {t.controlPanel.generate.inPlaceChanged()}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!props.canRun('duplicate_changed')}
             onSelect={() => select('duplicate_changed')}
           >
             <CopyPlusIcon class='size-4' />
-            {t.controlPanel.generateModes.duplicateChanged()}
+            {t.controlPanel.generate.duplicateChanged()}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!props.canRun('fresh')}
             onSelect={() => select('fresh')}
           >
             <PlusIcon class='size-4' />
-            {t.controlPanel.generateModes.fresh()}
+            {t.controlPanel.generate.fresh()}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

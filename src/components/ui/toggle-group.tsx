@@ -34,6 +34,7 @@ type ToggleGroupContextValue = VariantProps<typeof toggleVariants> & {
   // ToggleGroupItem) that fills in while the item is pressed. `dotSide`
   // picks which edge the dot hugs; defaults to 'top'.
   showDot?: boolean | undefined;
+  emptySelectionFallback?: readonly string[] | undefined;
   dotSide?: DotSide | undefined;
 };
 
@@ -48,6 +49,7 @@ type ToggleGroupRootProps<T extends ValidComponent = 'div'> =
       class?: string | undefined;
       children?: JSX.Element;
       showDot?: boolean;
+      emptySelectionFallback?: readonly string[] | undefined;
       dotSide?: DotSide;
     };
 
@@ -60,6 +62,7 @@ const ToggleGroup = <T extends ValidComponent = 'div'>(
     'size',
     'variant',
     'showDot',
+    'emptySelectionFallback',
     'dotSide',
   ]);
 
@@ -78,6 +81,9 @@ const ToggleGroup = <T extends ValidComponent = 'div'>(
           },
           get showDot() {
             return local.showDot;
+          },
+          get emptySelectionFallback() {
+            return local.emptySelectionFallback;
           },
           get dotSide() {
             return local.dotSide;
@@ -107,6 +113,7 @@ const ToggleGroupItem = <T extends ValidComponent = 'button'>(
     'children',
   ]);
   const context = useContext(ToggleGroupContext);
+  const group = ToggleGroupPrimitive.useToggleGroupContext();
   return (
     <ToggleGroupPrimitive.Item
       class={cn(
@@ -123,9 +130,14 @@ const ToggleGroupItem = <T extends ValidComponent = 'button'>(
       {local.children}
       <Show when={context.showDot}>
         <div
+          aria-hidden='true'
           class={cn(
             dotVariants({ side: context.dotSide }),
-            'bg-current opacity-0 transition-opacity group-data-pressed:opacity-100',
+            'transition-opacity',
+            context.emptySelectionFallback?.includes(others.value) &&
+              group.listState().selectionManager().isEmpty()
+              ? 'bg-muted-foreground'
+              : 'bg-current opacity-0 group-data-pressed:opacity-100',
           )}
         />
       </Show>

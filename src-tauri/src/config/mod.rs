@@ -36,6 +36,7 @@ pub struct SessionConfig {
     pub title: String,
     pub created_at: DateTime<Utc>,
     pub modified_at: DateTime<Utc>,
+    /// Families with a matching face, grouped by requested weight.
     pub discovered_fonts: HashMap<i32, Vec<String>>,
     pub algorithm: AlgorithmConfig,
     pub status: ProcessingStatus,
@@ -119,8 +120,12 @@ impl Default for AnalysisConfig {
 pub struct RenderingConfig {
     /// Glyphs rendered into each sample image.
     pub text: String,
-    /// Font weights to sample per family (e.g. `[400, 700]`).
+    /// Explicit selections. An empty list samples weight 400.
     pub weights: Vec<i32>,
+    /// Font styles to sample per family. Sessions written before italic
+    /// support default to upright only.
+    #[serde(default)]
+    pub styles: Vec<FontStyle>,
     /// Which corpus of fonts to draw from.
     pub font_set: FontSet,
     /// Rendering size in pixels.
@@ -131,9 +136,50 @@ impl Default for RenderingConfig {
     fn default() -> Self {
         Self {
             text: DEFAULT_RENDERING_TEXT.to_string(),
-            weights: vec![400],
+            weights: Vec::new(),
+            styles: Vec::new(),
             font_set: FontSet::default(),
             font_size: DEFAULT_FONT_SIZE,
+        }
+    }
+}
+
+impl RenderingConfig {
+    pub fn effective_weights(&self) -> &[i32] {
+        if self.weights.is_empty() {
+            &[400]
+        } else {
+            &self.weights
+        }
+    }
+
+    pub fn effective_styles(&self) -> &[FontStyle] {
+        if self.styles.is_empty() {
+            &[FontStyle::Normal]
+        } else {
+            &self.styles
+        }
+    }
+}
+
+/// Upright or italic, as requested in [`RenderingConfig::styles`] and as
+/// recorded per font in [`FontMetadata::font_style`].
+///
+/// `Italic` also covers faces that only declare an oblique slant.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Default, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum FontStyle {
+    #[default]
+    Normal,
+    Italic,
+}
+
+impl FontStyle {
+    /// In preference order, so a true italic wins over oblique.
+    pub fn face_styles(self) -> &'static [fontdb::Style] {
+        match self {
+            Self::Normal => &[fontdb::Style::Normal],
+            Self::Italic => &[fontdb::Style::Italic, fontdb::Style::Oblique],
         }
     }
 }
@@ -502,6 +548,9 @@ pub struct FontMetadata {
     pub designer_url: Option<String>,
     pub sample_text: Option<String>,
     pub weight: i32,
+    /// Style of the sampled face. Older metadata defaults to upright.
+    #[serde(default)]
+    pub font_style: FontStyle,
     pub weights: Vec<String>,
     pub font_index: u32,
 }
@@ -622,15 +671,23 @@ mod tests {
 }
 
 impl FontMetadata {
-    /// Builds the filesystem-safe identifier for a `(family, weight)` pair.
+    /// Builds the filesystem-safe identifier for a `(family, weight, style)`.
     ///
-    /// The weight is prefixed and path separators in the family name are
-    /// replaced with underscores so the result is safe to use as a directory
-    /// name and as a stable map key.
-    pub fn generate_safe_name(family: &str, weight: i32) -> String {
+    /// The weight is prefixed — with an `i` marker for italics, e.g.
+    /// `700i_Inter` — and path separators in the family name are replaced
+    /// with underscores so the result is safe to use as a directory name and
+    /// as a stable map key. Upright names keep the pre-italic `700_Inter`
+    /// form. Marking the weight rather than suffixing the family keeps names
+    /// unique even for families whose own name ends in "Italic".
+    pub fn generate_safe_name(family: &str, weight: i32, style: FontStyle) -> String {
+        let style_marker = match style {
+            FontStyle::Normal => "",
+            FontStyle::Italic => "i",
+        };
         format!(
-            "{}_{}",
+            "{}{}_{}",
             weight,
+            style_marker,
             family
                 .replace(' ', "_")
                 .replace('/', "_")

@@ -35,12 +35,11 @@ impl SampleRenderer {
         state: &AppState,
         render_sources: HashMap<String, FontRenderSource>,
     ) -> Result<()> {
-        let (discovered_fonts, session_id, text, font_size) = {
+        let (session_id, text, font_size) = {
             let guard = state.current_session.lock().unwrap();
             let s = guard.as_ref().unwrap();
             let rendering = &s.algorithm.rendering;
             (
-                s.discovered_fonts.clone(),
                 s.session_id.clone(),
                 rendering.text.clone(),
                 rendering.font_size,
@@ -48,15 +47,8 @@ impl SampleRenderer {
         };
         let session_dir = AppState::get_session_processing_dir(&session_id)?;
 
-        let mut tasks = Vec::new();
-        for (weight, families) in discovered_fonts {
-            for family in families {
-                tasks.push((family, weight));
-            }
-        }
-
-        println!("📋 Total sample rendering tasks: {}", tasks.len());
-        if tasks.is_empty() {
+        println!("📋 Total sample rendering tasks: {}", render_sources.len());
+        if render_sources.is_empty() {
             println!("⚠️ No fonts discovered for weights. Skipping rendering.");
         }
 
@@ -65,7 +57,7 @@ impl SampleRenderer {
             events,
             state,
             ProgressStage::Rendering,
-            tasks.len() as i32,
+            render_sources.len() as i32,
         );
 
         let render_config = Arc::new(RenderConfig {
@@ -81,26 +73,14 @@ impl SampleRenderer {
         tokio::task::spawn_blocking(move || -> Result<()> {
             use rayon::prelude::*;
             let completed_since_progress = AtomicUsize::new(0);
-            tasks
+            render_sources
                 .into_par_iter()
-                .for_each(|(family_name, target_weight)| {
+                .for_each(|(safe_name, render_source)| {
                     if state_clone.is_cancelled.load(Ordering::Relaxed) {
                         return;
                     }
 
-                    let safe_name = crate::config::FontMetadata::generate_safe_name(
-                        &family_name,
-                        target_weight,
-                    );
-
                     let res: Result<()> = (|| {
-                        let render_source = render_sources.get(&safe_name).ok_or_else(|| {
-                            AppError::Processing(format!(
-                                "No render source for font metadata {}",
-                                safe_name
-                            ))
-                        })?;
-
                         let renderer = FontRenderer::new(Arc::clone(&render_config));
                         renderer.render_sample(
                             &render_source.path,
@@ -127,7 +107,7 @@ impl SampleRenderer {
                             }
                         }
                         Err(e) => {
-                            eprintln!("❌ Failed to process {}: {}", family_name, e);
+                            eprintln!("❌ Failed to process {}: {}", safe_name, e);
                             let font_dir =
                                 render_config.output_dir.join("samples").join(&safe_name);
                             if font_dir.exists() {

@@ -64,14 +64,14 @@ export function ControlDrawer() {
           class='h-8 gap-1.5 rounded-full px-3 text-xs text-muted-foreground capitalize hover:bg-accent/80 hover:text-foreground'
           aria-label={
             isOpen()
-              ? t.panels.close({ title: t.panels.control() })
-              : t.panels.open({ title: t.panels.control() })
+              ? t.panels.close({ title: t.panels.cockpit() })
+              : t.panels.open({ title: t.panels.cockpit() })
           }
         >
           <WrenchIcon aria-hidden='true' class='size-3.5!' />
           {isOpen()
-            ? t.panels.close({ title: t.panels.control() })
-            : t.panels.control()}
+            ? t.panels.close({ title: t.panels.cockpit() })
+            : t.panels.cockpit()}
         </DialogPrimitive.Trigger>
       </div>
       <button
@@ -81,7 +81,7 @@ export function ControlDrawer() {
           setIsOpen(true);
         }}
         aria-expanded={isOpen()}
-        aria-label={t.panels.open({ title: t.panels.control() })}
+        aria-label={t.panels.open({ title: t.panels.cockpit() })}
         class={`fixed left-0 ${edgeHandleClass} aria-expanded:hidden`}
       >
         <ChevronRightIcon aria-hidden='true' class='size-4' />
@@ -103,7 +103,7 @@ export function ControlDrawer() {
         >
           <DialogPrimitive.CloseButton
             class={`absolute left-full ${edgeHandleClass}`}
-            aria-label={t.panels.close({ title: t.panels.control() })}
+            aria-label={t.panels.close({ title: t.panels.cockpit() })}
           >
             <ChevronLeftIcon aria-hidden='true' class='size-4' />
           </DialogPrimitive.CloseButton>
@@ -113,7 +113,7 @@ export function ControlDrawer() {
               class='flex h-full min-w-0 flex-1 items-center justify-end-safe gap-1.5 pr-2 text-right text-xs font-medium capitalize'
             >
               <WrenchIcon aria-hidden='true' class='size-3.5' />
-              {t.panels.control()}
+              {t.panels.cockpit()}
             </DialogPrimitive.Title>
             <DialogPrimitive.CloseButton
               as={Button<'button'>}
@@ -121,7 +121,7 @@ export function ControlDrawer() {
               variant='ghost'
               size='icon'
               class='size-8 rounded-full text-muted-foreground'
-              aria-label={t.panels.close({ title: t.panels.control() })}
+              aria-label={t.panels.close({ title: t.panels.cockpit() })}
             >
               <XIcon class='size-3.5' />
             </DialogPrimitive.CloseButton>

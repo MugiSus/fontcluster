@@ -37,7 +37,7 @@ export function GraphUtilityControls() {
             <Undo2Icon class='size-4' />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>{t.graph.utilityControls.undo.title()}</TooltipContent>
+        <TooltipContent>{t.graph.utilityControls.undo()}</TooltipContent>
       </Tooltip>
 
       <Tooltip>
@@ -52,7 +52,7 @@ export function GraphUtilityControls() {
             <Redo2Icon class='size-4' />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>{t.graph.utilityControls.redo.title()}</TooltipContent>
+        <TooltipContent>{t.graph.utilityControls.redo()}</TooltipContent>
       </Tooltip>
 
       <div class='pointer-events-none mx-1 h-4 border-l' />
@@ -89,7 +89,7 @@ export function GraphUtilityControls() {
           </Button>
         </TooltipTrigger>
         <TooltipContent>
-          {t.graph.utilityControls.checkForUpdates.title()}
+          {t.graph.utilityControls.checkForUpdates()}
         </TooltipContent>
       </Tooltip>
 

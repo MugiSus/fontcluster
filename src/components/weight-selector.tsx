@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 interface WeightSelectorProps {
   weights: FontWeight[];
   defaultValue?: FontWeight[];
+  emptySelectionFallback?: readonly FontWeight[];
   name?: string;
   onChange?: (weights: FontWeight[]) => void;
   isChanged?: boolean;
@@ -21,7 +22,7 @@ interface WeightSelectorProps {
 
 export function WeightSelector(props: WeightSelectorProps) {
   const computeSelectedFromDefaults = (): FontWeight[] => {
-    const defaultValue = props.defaultValue ?? ([400] as FontWeight[]);
+    const defaultValue = props.defaultValue ?? [];
     const selectableWeights = new Set(props.weights);
     return defaultValue.filter((weight) => selectableWeights.has(weight));
   };
@@ -107,6 +108,7 @@ export function WeightSelector(props: WeightSelectorProps) {
         // Single mode is a start-empty filter, so it takes no defaultValue.
         <ToggleGroup
           showDot
+          emptySelectionFallback={props.emptySelectionFallback?.map(String)}
           dotSide={props.isVertical ? 'right' : 'top'}
           onChange={handleChange}
           class={groupClass()}
@@ -118,6 +120,7 @@ export function WeightSelector(props: WeightSelectorProps) {
       <ToggleGroup
         multiple
         showDot
+        emptySelectionFallback={props.emptySelectionFallback?.map(String)}
         dotSide={props.isVertical ? 'right' : 'top'}
         defaultValue={computeSelectedFromDefaults().map(String)}
         onChange={handleChange}

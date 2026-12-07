@@ -6,16 +6,14 @@
 //! `fonts.googleapis.com/css2` endpoint, decompressing WOFF2 to OpenType. Used
 //! both to populate a session's corpus and to render single previews.
 
-use crate::config::FontSet;
+use crate::config::{FontSet, FontStyle};
 use crate::core::AppState;
 use crate::error::{AppError, Result};
 use reqwest::blocking::Client;
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
 /// Subset of a Google Fonts catalog entry that we actually use.
 #[derive(Debug, Deserialize)]
@@ -72,33 +70,19 @@ fn font_matches_subset_requirements(
     })
 }
 
-/// Maps a requested numeric weight to the API weight string of the closest
-/// matching variant the font actually offers, or `None` if it has none.
-///
-/// Handles the named `regular`/`bold` variants as `400`/`700` respectively.
-fn google_font_api_weight(req_weight: i32, variants: &[String]) -> Option<String> {
-    let candidates = if req_weight == 400 {
-        vec!["regular".to_string(), "400".to_string()]
-    } else if req_weight == 700 {
-        vec!["bold".to_string(), "700".to_string()]
-    } else {
-        vec![req_weight.to_string()]
-    };
-
-    let variant = candidates.iter().find(|c| variants.contains(c))?;
-    if variant == "regular" {
-        Some("400".to_string())
-    } else if variant == "bold" {
-        Some("700".to_string())
-    } else {
-        let digits = variant
-            .chars()
-            .filter(|c| c.is_ascii_digit())
-            .collect::<String>();
-        Some(if digits.is_empty() {
-            "400".to_string()
-        } else {
-            digits
+impl GoogleFontMetadata {
+    fn offers(&self, weight: i32, style: FontStyle) -> bool {
+        self.variants.iter().any(|variant| {
+            let (number, variant_style) = match variant.strip_suffix("italic") {
+                Some(number) => (number, FontStyle::Italic),
+                None => (variant.as_str(), FontStyle::Normal),
+            };
+            let variant_weight = match number {
+                "" | "regular" => Some(400),
+                "bold" => Some(700),
+                _ => number.parse().ok(),
+            };
+            variant_style == style && variant_weight == Some(weight)
         })
     }
 }
@@ -133,21 +117,23 @@ fn load_google_fonts_metadata() -> Result<Vec<GoogleFontMetadata>> {
 /// Downloads a glyph subset for one `(family, weight)` covering `text`.
 ///
 /// Requests CSS from the Google Fonts API, extracts the font URL, downloads
-/// it, and returns OpenType bytes (decompressing WOFF2 when needed). `weight`
-/// is the requested weight used only for error messages; `api_weight` is the
-/// value sent to the API.
+/// it, and returns OpenType bytes (decompressing WOFF2 when needed).
+/// A CSS 400 represents an unavailable combination.
 fn fetch_google_font_subset_bytes(
     client: &Client,
     family: &str,
     weight: i32,
-    api_weight: &str,
+    style: FontStyle,
     text: &str,
-) -> Result<Vec<u8>> {
+) -> Result<Option<Vec<u8>>> {
     let safe_family = family.replace(' ', "+");
     let encoded_text = urlencoding::encode(text).to_string();
+    let axes = match style {
+        FontStyle::Normal => format!("wght@{weight}"),
+        FontStyle::Italic => format!("ital,wght@1,{weight}"),
+    };
     let url = format!(
-        "https://fonts.googleapis.com/css2?family={}:wght@{}&text={}",
-        safe_family, api_weight, encoded_text
+        "https://fonts.googleapis.com/css2?family={safe_family}:{axes}&text={encoded_text}"
     );
 
     let resp = client.get(&url).send().map_err(|e| {
@@ -157,6 +143,9 @@ fn fetch_google_font_subset_bytes(
         ))
     })?;
 
+    if resp.status() == reqwest::StatusCode::BAD_REQUEST {
+        return Ok(None);
+    }
     if !resp.status().is_success() {
         return Err(AppError::Network(format!(
             "CSS fetch failed {} ({}): {}",
@@ -204,14 +193,14 @@ fn fetch_google_font_subset_bytes(
     })?;
 
     if magic == [0x77, 0x4F, 0x46, 0x32] {
-        wuff::decompress_woff2(&font_data).map_err(|_| {
+        wuff::decompress_woff2(&font_data).map(Some).map_err(|_| {
             AppError::Processing(format!(
                 "wuff decompression failed. Size: {}",
                 font_data.len()
             ))
         })
     } else if magic == [0x00, 0x01, 0x00, 0x00] || magic == [0x4F, 0x54, 0x54, 0x4F] {
-        Ok(font_data.to_vec())
+        Ok(Some(font_data.to_vec()))
     } else {
         Err(AppError::Processing(format!(
             "Unknown font format. Header: {:02X?} {:02X?} {:02X?} {:02X?}",
@@ -224,6 +213,7 @@ fn fetch_google_font_subset_bytes(
 pub(crate) fn download_google_font_subset(
     family: &str,
     weight: i32,
+    style: FontStyle,
     text: &str,
 ) -> Result<Vec<u8>> {
     let client = Client::builder()
@@ -235,13 +225,15 @@ pub(crate) fn download_google_font_subset(
         .iter()
         .find(|font| font.family == family)
         .ok_or_else(|| AppError::Processing(format!("Google Font not found: {}", family)))?;
-    let api_weight = google_font_api_weight(weight, &font.variants).ok_or_else(|| {
+    let missing = || {
         AppError::Processing(format!(
-            "Google Font variant not found: {} weight {}",
-            family, weight
+            "Google Font variant not found: {family} {weight} {style:?}"
         ))
-    })?;
-    fetch_google_font_subset_bytes(&client, family, weight, &api_weight, text)
+    };
+    if !font.offers(weight, style) {
+        return Err(missing());
+    }
+    fetch_google_font_subset_bytes(&client, family, weight, style, text)?.ok_or_else(missing)
 }
 
 /// Stateless façade for bulk Google Fonts downloads.
@@ -252,14 +244,9 @@ impl GoogleFontsDownloader {
         Self {}
     }
 
-    /// Downloads every matching font for the active session into `output_dir`,
-    /// returning the paths written. A no-op for system-font sessions.
-    pub async fn download_fonts_to_dir(
-        &self,
-        state: &AppState,
-        output_dir: PathBuf,
-    ) -> Result<Vec<PathBuf>> {
-        let (font_set, text, target_weights) = {
+    /// Downloads every matching font for the active session into `output_dir`.
+    pub async fn download_fonts_to_dir(&self, state: &AppState, output_dir: PathBuf) -> Result<()> {
+        let (font_set, text, target_weights, styles) = {
             let guard = state.current_session.lock().unwrap();
             let session = guard
                 .as_ref()
@@ -269,11 +256,12 @@ impl GoogleFontsDownloader {
             (
                 rendering.font_set.clone(),
                 rendering.text.clone(),
-                rendering.weights.clone(),
+                rendering.effective_weights().to_vec(),
+                rendering.effective_styles().to_vec(),
             )
         };
         tokio::task::spawn_blocking(move || {
-            download_fonts_impl(&font_set, &text, &output_dir, &target_weights)
+            download_fonts_impl(&font_set, &text, &output_dir, &target_weights, &styles)
         })
         .await
         .map_err(|e| AppError::Processing(e.to_string()))?
@@ -290,11 +278,12 @@ fn download_fonts_impl(
     target_text: &str,
     output_dir: &Path,
     target_weights: &[i32],
-) -> Result<Vec<PathBuf>> {
+    styles: &[FontStyle],
+) -> Result<()> {
     let all_fonts = load_google_fonts_metadata()?;
 
     let limit = match font_set {
-        FontSet::SystemFonts => return Ok(Vec::new()),
+        FontSet::SystemFonts => return Ok(()),
         FontSet::GoogleFontsPopular100 => Some(100),
         FontSet::GoogleFontsPopular200 => Some(200),
         FontSet::GoogleFontsPopular300 => Some(300),
@@ -320,7 +309,7 @@ fn download_fonts_impl(
         .filter(|font| {
             target_weights
                 .iter()
-                .any(|&weight| google_font_api_weight(weight, &font.variants).is_some())
+                .any(|&weight| styles.iter().any(|&style| font.offers(weight, style)))
         })
         .collect::<Vec<_>>();
     let total_fonts_after_weight_filter = target_fonts.len();
@@ -346,46 +335,54 @@ fn download_fonts_impl(
         .map_err(|e| AppError::Processing(format!("Failed to build HTTP client: {}", e)))?;
 
     use rayon::prelude::*;
-    let downloaded_paths: Arc<Mutex<Vec<PathBuf>>> = Arc::new(Mutex::new(Vec::new()));
-    let client = Arc::new(client);
     target_fonts.par_iter().for_each(|font| {
-        let client = Arc::clone(&client);
-
         for &req_weight in target_weights {
-            let Some(api_weight) = google_font_api_weight(req_weight, &font.variants) else {
-                continue;
-            };
-
-            let result = fetch_google_font_subset_bytes(
-                &client,
-                &font.family,
-                req_weight,
-                &api_weight,
-                target_text,
-            );
-            match result {
-                Ok(font_bytes) => {
-                    let file_name =
-                        format!("{}_Weight{}.ttf", font.family.replace(' ', "_"), req_weight);
-                    let path = output_dir.join(&file_name);
-                    if let Ok(mut file) = fs::File::create(&path) {
-                        if file.write_all(&font_bytes).is_ok() {
-                            downloaded_paths.lock().unwrap().push(path);
+            for &style in styles {
+                if !font.offers(req_weight, style) {
+                    continue;
+                }
+                match fetch_google_font_subset_bytes(
+                    &client,
+                    &font.family,
+                    req_weight,
+                    style,
+                    target_text,
+                ) {
+                    Ok(Some(bytes)) => {
+                        let italic = if style == FontStyle::Italic { "i" } else { "" };
+                        let name = format!(
+                            "{req_weight}{italic}_{}.ttf",
+                            urlencoding::encode(&font.family)
+                        );
+                        if let Err(e) = fs::write(output_dir.join(name), bytes) {
+                            eprintln!("Error saving {} ({req_weight} {style:?}): {e}", font.family);
                         }
                     }
-                }
-                Err(e) => {
-                    eprintln!("Error processing {} ({}): {}", font.family, req_weight, e);
+                    Ok(None) => continue,
+                    Err(e) => eprintln!(
+                        "Error processing {} ({req_weight} {style:?}): {e}",
+                        font.family
+                    ),
                 }
             }
         }
     });
+    Ok(())
+}
 
-    let paths = Arc::try_unwrap(downloaded_paths)
-        .unwrap()
-        .into_inner()
-        .unwrap();
-    Ok(paths)
+/// The CSS request identifies the subset even if its internal name, weight,
+/// or slant flags differ from the Google Fonts catalog variant.
+pub(super) fn downloaded_variant(path: &Path) -> Option<(String, i32, fontdb::Style)> {
+    let (prefix, family) = path.file_stem()?.to_str()?.split_once('_')?;
+    let (weight, slant) = match prefix.strip_suffix('i') {
+        Some(weight) => (weight, fontdb::Style::Italic),
+        None => (prefix, fontdb::Style::Normal),
+    };
+    Some((
+        urlencoding::decode(family).ok()?.into_owned(),
+        weight.parse().ok()?,
+        slant,
+    ))
 }
 
 /// Locates the bundled `google_fonts_popularity.json`, searching dev paths and

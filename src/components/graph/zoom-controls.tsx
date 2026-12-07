@@ -24,13 +24,13 @@ export function GraphZoomControls(props: GraphZoomControlsProps) {
           variant='ghost'
           size='icon'
           class='size-8 rounded-full text-muted-foreground shadow-none hover:bg-accent/80 hover:text-foreground'
-          aria-label={t.graph.bottomToolbar.zoomIn()}
+          aria-label={t.graph.zoomControls.zoomIn()}
           disabled={!props.onZoomIn}
           onClick={() => props.onZoomIn?.()}
         >
           <PlusIcon class='size-4' />
         </TooltipTrigger>
-        <TooltipContent>{t.graph.bottomToolbar.zoomIn()}</TooltipContent>
+        <TooltipContent>{t.graph.zoomControls.zoomIn()}</TooltipContent>
       </Tooltip>
 
       <Tooltip placement='left'>
@@ -39,13 +39,13 @@ export function GraphZoomControls(props: GraphZoomControlsProps) {
           variant='ghost'
           size='icon'
           class='size-8 rounded-full text-muted-foreground shadow-none hover:bg-accent/80 hover:text-foreground'
-          aria-label={t.graph.bottomToolbar.resetView()}
+          aria-label={t.graph.zoomControls.resetView()}
           disabled={!props.onResetZoom}
           onClick={() => props.onResetZoom?.()}
         >
           <MaximizeIcon class='size-4' />
         </TooltipTrigger>
-        <TooltipContent>{t.graph.bottomToolbar.resetView()}</TooltipContent>
+        <TooltipContent>{t.graph.zoomControls.resetView()}</TooltipContent>
       </Tooltip>
 
       <Tooltip placement='left'>
@@ -54,13 +54,13 @@ export function GraphZoomControls(props: GraphZoomControlsProps) {
           variant='ghost'
           size='icon'
           class='size-8 rounded-full text-muted-foreground shadow-none hover:bg-accent/80 hover:text-foreground'
-          aria-label={t.graph.bottomToolbar.zoomOut()}
+          aria-label={t.graph.zoomControls.zoomOut()}
           disabled={!props.onZoomOut}
           onClick={() => props.onZoomOut?.()}
         >
           <MinusIcon class='size-4' />
         </TooltipTrigger>
-        <TooltipContent>{t.graph.bottomToolbar.zoomOut()}</TooltipContent>
+        <TooltipContent>{t.graph.zoomControls.zoomOut()}</TooltipContent>
       </Tooltip>
     </div>
   );

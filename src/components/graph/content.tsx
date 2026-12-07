@@ -1,16 +1,26 @@
-import { batch, createEffect, createSignal, Show, type JSX } from 'solid-js';
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  Show,
+  type JSX,
+} from 'solid-js';
 import { GraphControls } from './controls';
 import { GraphFilterDock } from './filter-dock';
 import { GraphViewer, type ViewportControls } from './graph-viewer';
 import { appState } from '@/store';
 import {
   setActiveGraphWeights,
+  setGraphStyleFilter,
   setGraphMode,
   setVisibleGraphClusters,
 } from '@/commands/graph';
 import { type FontItem, type RenderFontPreview } from '@/types/font';
 import { type CopySelectedFont, type GraphToolMode } from './types';
 import { GRAPH_MODE_ORDER } from '@/lib/graph-modes';
+import { effectiveRenderingWeights } from '@/constants/session';
 
 interface GraphContentProps {
   sessionKey: string;
@@ -34,7 +44,21 @@ export function GraphContent(props: GraphContentProps) {
   const [isFilterOpen, setIsFilterOpen] = createSignal(false);
   const [viewportControls, setViewportControls] =
     createSignal<ViewportControls | null>(null);
-  const sessionWeights = () => appState.session.algorithm.rendering.weights;
+  const sessionWeights = () =>
+    effectiveRenderingWeights(appState.session.algorithm.rendering);
+  const hasBothStyles = createMemo(
+    () =>
+      new Set(
+        Object.values(appState.fonts.displayData).map(
+          ({ meta }) => meta.font_style ?? 'normal',
+        ),
+      ).size > 1,
+  );
+  createEffect(
+    on([() => props.sessionKey, hasBothStyles], () =>
+      setGraphStyleFilter(null),
+    ),
+  );
 
   createEffect(() => {
     const weights = sessionWeights();
@@ -97,6 +121,7 @@ export function GraphContent(props: GraphContentProps) {
         <GraphFilterDock
           isOpen={isFilterOpen()}
           weights={sessionWeights()}
+          hasBothStyles={hasBothStyles()}
           onWeightsChange={setActiveGraphWeights}
           onOpenChange={setIsFilterOpen}
         />

@@ -75,7 +75,7 @@ function SortableAttributeRow(props: SortableAttributeRowProps) {
         <button
           type='button'
           disabled={props.isDisabled}
-          aria-label={t.controlPanel.attributes.dragHandle({
+          aria-label={t.controlPanel.analyze.dragHandle({
             name: props.translation ?? props.id,
           })}
           class='flex size-5 shrink-0 cursor-grab items-center justify-center rounded-sm text-muted-foreground hover:text-foreground active:cursor-grabbing disabled:cursor-default disabled:opacity-40'
@@ -112,7 +112,7 @@ function SortableAttributeRow(props: SortableAttributeRowProps) {
           <button
             type='button'
             disabled={props.isDisabled}
-            aria-label={t.controlPanel.attributes.removeCustom({
+            aria-label={t.controlPanel.analyze.removeCustom({
               name: props.translation ?? props.id,
             })}
             class='flex size-4 shrink-0 items-center justify-center rounded-full bg-destructive text-destructive-foreground transition-opacity hover:opacity-85 disabled:pointer-events-none disabled:opacity-40'
@@ -193,7 +193,7 @@ export function AttributeList(props: AttributeListProps) {
 
   const translationFor = (id: string) =>
     locale() !== 'en' && BUILTIN_ATTRIBUTE_SET.has(id)
-      ? t.controlPanel.equalizer.attributes[id as EmphasisAttribute]()
+      ? t.controlPanel.attributeNames[id as EmphasisAttribute]()
       : undefined;
 
   const handleToggle = (id: string, isEnabled: boolean) => {
@@ -284,7 +284,7 @@ export function AttributeList(props: AttributeListProps) {
           onClick={handleReset}
         >
           <RotateCcwIcon class='size-2.5!' aria-hidden='true' />
-          {t.controlPanel.attributes.reset()}
+          {t.controlPanel.analyze.reset()}
         </Button>
       </div>
       <DragDropProvider
@@ -297,7 +297,7 @@ export function AttributeList(props: AttributeListProps) {
           <div class='mb-0.5 flex h-7 items-center gap-1.5 rounded-sm px-1 text-xs'>
             <span class='size-5 shrink-0' aria-hidden='true' />
             <span class='min-w-0 flex-1 truncate font-medium text-muted-foreground select-none'>
-              {t.controlPanel.attributes.all()}
+              {t.controlPanel.analyze.all()}
             </span>
             <Switch
               disabled={props.isDisabled || props.attributes.length === 0}
@@ -349,7 +349,7 @@ export function AttributeList(props: AttributeListProps) {
             <button
               type='button'
               disabled={props.isDisabled || !customDraft().trim()}
-              aria-label={t.controlPanel.attributes.addButton()}
+              aria-label={t.controlPanel.analyze.addButton()}
               class='flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40'
               onClick={handleAddCustom}
             >
@@ -367,7 +367,7 @@ export function AttributeList(props: AttributeListProps) {
                   handleAddCustom();
                 }
               }}
-              placeholder={t.controlPanel.attributes.addPlaceholder()}
+              placeholder={t.controlPanel.analyze.addPlaceholder()}
               spellcheck={false}
               class='h-full min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50'
             />
