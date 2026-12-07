@@ -37,7 +37,8 @@ export function FontStyleSelector(props: FontStyleSelectorProps) {
     >
       <For each={FONT_STYLES}>
         {(style) => {
-          const label = style === 'normal' ? 'Upright' : 'Italic';
+          const isItalic = style === 'italic';
+          const label = isItalic ? 'Italic' : 'Normal';
           return (
             <Tooltip placement='bottom'>
               <TooltipTrigger
@@ -46,9 +47,9 @@ export function FontStyleSelector(props: FontStyleSelectorProps) {
                 value={style}
                 aria-label={label}
                 class='size-8 rounded p-0 text-xs'
-                classList={{ 'italic-style-initial': style === 'italic' }}
+                classList={{ 'italic-style-initial': isItalic }}
               >
-                {label[0]}
+                {isItalic ? 'I' : 'U'}
               </TooltipTrigger>
               <TooltipContent>{label}</TooltipContent>
             </Tooltip>
