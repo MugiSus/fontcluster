@@ -154,14 +154,13 @@ export function GraphFilterDock(props: GraphFilterDockProps) {
           <Show when={props.hasBothStyles}>
             <div class='mx-0.5 h-5 w-px bg-border/60' />
             <FontStyleSelector
+              isSingleSelect
               value={
                 appState.ui.graphStyleFilter
                   ? [appState.ui.graphStyleFilter]
                   : []
               }
-              onChange={(styles) =>
-                setGraphStyleFilter(styles.length === 1 ? styles[0]! : null)
-              }
+              onChange={(styles) => setGraphStyleFilter(styles[0] ?? null)}
             />
           </Show>
 
