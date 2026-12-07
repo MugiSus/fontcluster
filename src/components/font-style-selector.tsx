@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n';
 
 interface FontStyleSelectorProps {
   value: FontStyle[];
+  emptySelectionFallback?: readonly FontStyle[];
   onChange: (styles: FontStyle[]) => void;
   hasUprightFallback?: boolean;
 }
@@ -19,7 +20,9 @@ export function FontStyleSelector(props: FontStyleSelectorProps) {
       value={props.value}
       onChange={(values) => {
         const styles = FONT_STYLES.filter((style) => values.includes(style));
-        if (styles.length) props.onChange(styles);
+        props.onChange(
+          styles.length ? styles : [...(props.emptySelectionFallback ?? [])],
+        );
       }}
       class='gap-0.5'
     >

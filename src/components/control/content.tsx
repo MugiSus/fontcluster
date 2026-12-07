@@ -583,6 +583,9 @@ export function ControlContent() {
                   </span>
                   <FontStyleSelector
                     value={renderingStyles()}
+                    emptySelectionFallback={
+                      DEFAULT_RENDERING_CONFIG.styles ?? ['normal']
+                    }
                     onChange={setDraftStyles}
                     hasUprightFallback={
                       !isRenderingEnabled() &&

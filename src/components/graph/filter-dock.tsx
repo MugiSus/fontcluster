@@ -154,6 +154,7 @@ export function GraphFilterDock(props: GraphFilterDockProps) {
           <Show when={props.hasBothStyles}>
             <div class='mx-0.5 h-5 w-px bg-border/60' />
             <FontStyleSelector
+              emptySelectionFallback={FONT_STYLES}
               value={
                 appState.ui.graphStyleFilter
                   ? [appState.ui.graphStyleFilter]
