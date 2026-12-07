@@ -11,7 +11,7 @@ import { appState } from '@/store';
 import { setSelectedFontKey } from '@/commands/font-selection';
 import { setGraphStyleFilter, setVisibleGraphClusters } from '@/commands/graph';
 import { cn } from '@/lib/utils';
-import { FONT_STYLES, type FontWeight } from '@/types/font';
+import { type FontWeight } from '@/types/font';
 import { useFilteredFontMetadataKeys } from '@/hooks/use-filtered-font-metadata-keys';
 import { createEscapeKeyDown } from '@kobalte/core/primitives/create-escape-key-down';
 import { WeightSelector } from '@/components/weight-selector';
@@ -154,11 +154,10 @@ export function GraphFilterDock(props: GraphFilterDockProps) {
           <Show when={props.hasBothStyles}>
             <div class='mx-0.5 h-5 w-px bg-border/60' />
             <FontStyleSelector
-              emptySelectionFallback={FONT_STYLES}
               value={
                 appState.ui.graphStyleFilter
                   ? [appState.ui.graphStyleFilter]
-                  : [...FONT_STYLES]
+                  : []
               }
               onChange={(styles) =>
                 setGraphStyleFilter(styles.length === 1 ? styles[0]! : null)

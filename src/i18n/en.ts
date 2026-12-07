@@ -10,7 +10,7 @@
  * `toast()` is the delivery surface rather than the owner of the message.
  *
  * Notes on intentionally untranslated strings:
- * - Font weight names (`WEIGHT_LABELS`) and hierarchical clustering linkage
+ * - Style names (Upright, Italic), font weight names (`WEIGHT_LABELS`) and hierarchical clustering linkage
  *   names (`CLUSTERING_METHOD_LABELS`) stay in English as typography/algorithm
  *   proper nouns.
  * - Lowercase section/property/panel labels are lowercase on purpose; the UI
@@ -45,6 +45,9 @@ export const en = {
     },
     fonts: 'fonts',
     italic: 'Italic',
+    fontStyle: 'Font style',
+    uprightFallback:
+      'An italic variant was unavailable on Google Fonts. Its upright counterpart was downloaded.',
     model: 'model',
     downloadModel: 'Download Model ({{size}} MB)',
     modelDownloading: 'Downloading Model...',

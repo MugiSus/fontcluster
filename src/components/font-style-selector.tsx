@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n';
 
 interface FontStyleSelectorProps {
   value: FontStyle[];
+  /** Clearing the last selection emits this array, or [] when omitted. */
   emptySelectionFallback?: readonly FontStyle[];
   onChange: (styles: FontStyle[]) => void;
   hasUprightFallback?: boolean;
@@ -16,7 +17,10 @@ export function FontStyleSelector(props: FontStyleSelectorProps) {
     <ToggleGroup
       multiple
       showDot
-      aria-label={t.controlPanel.italic()}
+      aria-label={t.controlPanel.fontStyle()}
+      aria-description={
+        props.hasUprightFallback ? t.controlPanel.uprightFallback() : undefined
+      }
       value={props.value}
       onChange={(values) => {
         const styles = FONT_STYLES.filter((style) => values.includes(style));
@@ -31,7 +35,7 @@ export function FontStyleSelector(props: FontStyleSelectorProps) {
           <ToggleGroupItem
             type='button'
             value={style}
-            class='h-8 min-w-14 rounded px-2 text-xs'
+            class='h-8 min-w-14 rounded px-2 text-xs disabled:text-muted-foreground disabled:opacity-100'
             classList={{ italic: style === 'italic' }}
             isDotDimmed={style === 'normal' && !!props.hasUprightFallback}
           >
