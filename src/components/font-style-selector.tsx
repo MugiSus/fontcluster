@@ -35,7 +35,7 @@ export function FontStyleSelector(props: FontStyleSelectorProps) {
             classList={{ italic: style === 'italic' }}
             isDotDimmed={style === 'normal' && !!props.hasUprightFallback}
           >
-            {style === 'normal' ? 'Apply' : 'Italic'}
+            {style === 'normal' ? 'Upright' : 'Italic'}
           </ToggleGroupItem>
         )}
       </For>
