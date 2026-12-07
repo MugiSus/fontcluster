@@ -17,6 +17,7 @@ import { createMemo, Match, Show, Switch } from 'solid-js';
 import { appState, type GraphMode } from '@/store';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/i18n';
+import { effectiveRenderingWeights } from '@/constants/session';
 import { Button } from '@/components/ui/button';
 import {
   dotVariants,
@@ -60,7 +61,9 @@ export function GraphToolbar(props: GraphToolbarProps) {
   // false positive the old length compare hit while a session was still loading.
   const isFilterActive = createMemo(() => {
     const activeWeights = new Set(appState.ui.activeGraphWeights);
-    const sessionWeights = appState.session.algorithm.rendering.weights;
+    const sessionWeights = effectiveRenderingWeights(
+      appState.session.algorithm.rendering,
+    );
     return (
       appState.ui.searchQuery.length > 0 ||
       appState.ui.graphStyleFilter !== null ||

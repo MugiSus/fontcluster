@@ -171,8 +171,5 @@ export interface SessionConfig {
   modified_app_version: string;
   status: ProcessingStatus;
   discovered_fonts: Record<number, string[]>;
-  // Mirrors the persisted Rust field.
-  // eslint-disable-next-line @typescript-eslint/naming-convention
-  has_upright_fallback?: boolean;
   algorithm: AlgorithmConfig;
 }

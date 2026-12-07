@@ -244,14 +244,8 @@ impl GoogleFontsDownloader {
         Self {}
     }
 
-    /// Downloads every matching font for the active session into `output_dir`,
-    /// returning whether an italic CSS request returned HTTP 400 and the
-    /// same family's upright at that weight was downloaded.
-    pub async fn download_fonts_to_dir(
-        &self,
-        state: &AppState,
-        output_dir: PathBuf,
-    ) -> Result<bool> {
+    /// Downloads every matching font for the active session into `output_dir`.
+    pub async fn download_fonts_to_dir(&self, state: &AppState, output_dir: PathBuf) -> Result<()> {
         let (font_set, text, target_weights, styles) = {
             let guard = state.current_session.lock().unwrap();
             let session = guard
@@ -262,8 +256,8 @@ impl GoogleFontsDownloader {
             (
                 rendering.font_set.clone(),
                 rendering.text.clone(),
-                rendering.weights.clone(),
-                rendering.styles.clone(),
+                rendering.effective_weights().to_vec(),
+                rendering.effective_styles().to_vec(),
             )
         };
         tokio::task::spawn_blocking(move || {
@@ -285,11 +279,11 @@ fn download_fonts_impl(
     output_dir: &Path,
     target_weights: &[i32],
     styles: &[FontStyle],
-) -> Result<bool> {
+) -> Result<()> {
     let all_fonts = load_google_fonts_metadata()?;
 
     let limit = match font_set {
-        FontSet::SystemFonts => return Ok(false),
+        FontSet::SystemFonts => return Ok(()),
         FontSet::GoogleFontsPopular100 => Some(100),
         FontSet::GoogleFontsPopular200 => Some(200),
         FontSet::GoogleFontsPopular300 => Some(300),
@@ -341,51 +335,39 @@ fn download_fonts_impl(
         .map_err(|e| AppError::Processing(format!("Failed to build HTTP client: {}", e)))?;
 
     use rayon::prelude::*;
-    let used_fallback = target_fonts
-        .par_iter()
-        .map(|font| {
-            let mut used_fallback = false;
-            for &req_weight in target_weights {
-                let mut upright_written = false;
-                let mut italic_unavailable = false;
-                for &style in styles {
-                    if !font.offers(req_weight, style) {
-                        continue;
-                    }
-                    match fetch_google_font_subset_bytes(
-                        &client,
-                        &font.family,
-                        req_weight,
-                        style,
-                        target_text,
-                    ) {
-                        Ok(Some(bytes)) => {
-                            let italic = if style == FontStyle::Italic { "i" } else { "" };
-                            let name = format!(
-                                "{req_weight}{italic}_{}.ttf",
-                                urlencoding::encode(&font.family)
-                            );
-                            match fs::write(output_dir.join(name), bytes) {
-                                Ok(()) => upright_written |= style == FontStyle::Normal,
-                                Err(e) => eprintln!(
-                                    "Error saving {} ({req_weight} {style:?}): {e}",
-                                    font.family
-                                ),
-                            }
-                        }
-                        Ok(None) => italic_unavailable |= style == FontStyle::Italic,
-                        Err(e) => eprintln!(
-                            "Error processing {} ({req_weight} {style:?}): {e}",
-                            font.family
-                        ),
-                    }
+    target_fonts.par_iter().for_each(|font| {
+        for &req_weight in target_weights {
+            for &style in styles {
+                if !font.offers(req_weight, style) {
+                    continue;
                 }
-                used_fallback |= upright_written && italic_unavailable;
+                match fetch_google_font_subset_bytes(
+                    &client,
+                    &font.family,
+                    req_weight,
+                    style,
+                    target_text,
+                ) {
+                    Ok(Some(bytes)) => {
+                        let italic = if style == FontStyle::Italic { "i" } else { "" };
+                        let name = format!(
+                            "{req_weight}{italic}_{}.ttf",
+                            urlencoding::encode(&font.family)
+                        );
+                        if let Err(e) = fs::write(output_dir.join(name), bytes) {
+                            eprintln!("Error saving {} ({req_weight} {style:?}): {e}", font.family);
+                        }
+                    }
+                    Ok(None) => continue,
+                    Err(e) => eprintln!(
+                        "Error processing {} ({req_weight} {style:?}): {e}",
+                        font.family
+                    ),
+                }
             }
-            used_fallback
-        })
-        .reduce(|| false, |a, b| a || b);
-    Ok(used_fallback)
+        }
+    });
+    Ok(())
 }
 
 /// The CSS request identifies the subset even if its internal name, weight,

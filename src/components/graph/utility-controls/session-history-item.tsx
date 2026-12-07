@@ -13,6 +13,7 @@ import {
   type SessionProgressSection,
 } from '@/types/session';
 import { useI18n } from '@/i18n';
+import { effectiveRenderingWeights } from '@/constants/session';
 
 interface SessionHistoryItemProps {
   session: SessionConfig;
@@ -148,7 +149,9 @@ export function SessionHistoryItem(props: SessionHistoryItemProps) {
           <Show when={isComplete()}>
             <p class='truncate text-muted-foreground'>
               {t.graph.utilityControls.sessionHistory.summary({
-                weights: session().algorithm.rendering.weights.length,
+                weights: effectiveRenderingWeights(
+                  session().algorithm.rendering,
+                ).length,
                 samples: session().status.samples_amount,
                 clusters: session().status.clusters_amount,
               })}

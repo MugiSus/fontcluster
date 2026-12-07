@@ -2,6 +2,21 @@
 
 @plugin 'tailwindcss-animate';
 
+/* Fontsource's Latin subset omits Geist's ss05 alternate for capital I. */
+@font-face {
+  font-family: 'Geist Style Selector';
+  src: url('./assets/geist/Geist-MediumItalic-I.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 500;
+  unicode-range: U+0049;
+}
+
+.italic-style-initial {
+  font-family: 'Geist Style Selector', var(--font-sans);
+  font-style: italic;
+  font-feature-settings: 'ss05';
+}
+
 @custom-variant dark {
   .dark & {
     @slot;

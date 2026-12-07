@@ -2,14 +2,18 @@ import { For } from 'solid-js';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { FONT_STYLES, type FontStyle } from '@/types/font';
 import { useI18n } from '@/i18n';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 
 interface FontStyleSelectorProps {
   value: FontStyle[];
   isSingleSelect?: boolean;
-  /** Clearing the last selection emits this array, or [] when omitted. */
+  /** With no explicit selection, only the dots for these styles light up. */
   emptySelectionFallback?: readonly FontStyle[];
   onChange: (styles: FontStyle[]) => void;
-  hasUprightFallback?: boolean;
 }
 
 export function FontStyleSelector(props: FontStyleSelectorProps) {
@@ -18,9 +22,7 @@ export function FontStyleSelector(props: FontStyleSelectorProps) {
     const styles = FONT_STYLES.filter((style) =>
       Array.isArray(value) ? value.includes(style) : value === style,
     );
-    props.onChange(
-      styles.length ? styles : [...(props.emptySelectionFallback ?? [])],
-    );
+    props.onChange(styles);
   };
   return (
     <ToggleGroup
@@ -29,24 +31,29 @@ export function FontStyleSelector(props: FontStyleSelectorProps) {
         : { multiple: true as const, value: props.value })}
       showDot
       aria-label={t.controlPanel.fontStyle()}
-      aria-description={
-        props.hasUprightFallback ? t.controlPanel.uprightFallback() : undefined
-      }
+      emptySelectionFallback={props.emptySelectionFallback}
       onChange={handleChange}
       class='gap-0.5'
     >
       <For each={FONT_STYLES}>
-        {(style) => (
-          <ToggleGroupItem
-            type='button'
-            value={style}
-            class='h-8 min-w-14 rounded px-2 text-xs disabled:text-muted-foreground disabled:opacity-100 disabled:data-pressed:bg-accent/50 disabled:data-pressed:text-muted-foreground'
-            classList={{ italic: style === 'italic' }}
-            isDotDimmed={style === 'normal' && !!props.hasUprightFallback}
-          >
-            {style === 'normal' ? 'Upright' : 'Italic'}
-          </ToggleGroupItem>
-        )}
+        {(style) => {
+          const label = style === 'normal' ? 'Upright' : 'Italic';
+          return (
+            <Tooltip placement='bottom'>
+              <TooltipTrigger
+                as={ToggleGroupItem<'button'>}
+                type='button'
+                value={style}
+                aria-label={label}
+                class='size-8 rounded p-0 text-xs'
+                classList={{ 'italic-style-initial': style === 'italic' }}
+              >
+                {label[0]}
+              </TooltipTrigger>
+              <TooltipContent>{label}</TooltipContent>
+            </Tooltip>
+          );
+        }}
       </For>
     </ToggleGroup>
   );

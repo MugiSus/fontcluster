@@ -20,6 +20,7 @@ import {
 import { type FontItem, type RenderFontPreview } from '@/types/font';
 import { type CopySelectedFont, type GraphToolMode } from './types';
 import { GRAPH_MODE_ORDER } from '@/lib/graph-modes';
+import { effectiveRenderingWeights } from '@/constants/session';
 
 interface GraphContentProps {
   sessionKey: string;
@@ -43,7 +44,8 @@ export function GraphContent(props: GraphContentProps) {
   const [isFilterOpen, setIsFilterOpen] = createSignal(false);
   const [viewportControls, setViewportControls] =
     createSignal<ViewportControls | null>(null);
-  const sessionWeights = () => appState.session.algorithm.rendering.weights;
+  const sessionWeights = () =>
+    effectiveRenderingWeights(appState.session.algorithm.rendering);
   const hasBothStyles = createMemo(
     () =>
       new Set(

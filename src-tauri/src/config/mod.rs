@@ -38,9 +38,6 @@ pub struct SessionConfig {
     pub modified_at: DateTime<Utc>,
     /// Families with a matching face, grouped by requested weight.
     pub discovered_fonts: HashMap<i32, Vec<String>>,
-    /// An italic CSS request returned HTTP 400 and its upright was downloaded.
-    #[serde(default)]
-    pub has_upright_fallback: bool,
     pub algorithm: AlgorithmConfig,
     pub status: ProcessingStatus,
 }
@@ -123,11 +120,11 @@ impl Default for AnalysisConfig {
 pub struct RenderingConfig {
     /// Glyphs rendered into each sample image.
     pub text: String,
-    /// Font weights to sample per family (e.g. `[400, 700]`).
+    /// Explicit selections. An empty list samples weight 400.
     pub weights: Vec<i32>,
     /// Font styles to sample per family. Sessions written before italic
     /// support default to upright only.
-    #[serde(default = "default_rendering_styles")]
+    #[serde(default)]
     pub styles: Vec<FontStyle>,
     /// Which corpus of fonts to draw from.
     pub font_set: FontSet,
@@ -139,16 +136,30 @@ impl Default for RenderingConfig {
     fn default() -> Self {
         Self {
             text: DEFAULT_RENDERING_TEXT.to_string(),
-            weights: vec![400],
-            styles: default_rendering_styles(),
+            weights: Vec::new(),
+            styles: Vec::new(),
             font_set: FontSet::default(),
             font_size: DEFAULT_FONT_SIZE,
         }
     }
 }
 
-fn default_rendering_styles() -> Vec<FontStyle> {
-    vec![FontStyle::Normal]
+impl RenderingConfig {
+    pub fn effective_weights(&self) -> &[i32] {
+        if self.weights.is_empty() {
+            &[400]
+        } else {
+            &self.weights
+        }
+    }
+
+    pub fn effective_styles(&self) -> &[FontStyle] {
+        if self.styles.is_empty() {
+            &[FontStyle::Normal]
+        } else {
+            &self.styles
+        }
+    }
 }
 
 /// Upright or italic, as requested in [`RenderingConfig::styles`] and as

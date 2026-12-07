@@ -46,8 +46,6 @@ export const en = {
     fonts: 'fonts',
     italic: 'Italic',
     fontStyle: 'Font style',
-    uprightFallback:
-      'An italic variant was unavailable on Google Fonts. Its upright counterpart was downloaded.',
     model: 'model',
     downloadModel: 'Download Model ({{size}} MB)',
     modelDownloading: 'Downloading Model...',

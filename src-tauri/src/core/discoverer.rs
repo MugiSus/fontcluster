@@ -251,7 +251,6 @@ impl Discoverer {
         &self,
         state: &AppState,
         google_fonts_dir: Option<PathBuf>,
-        used_upright_fallback: bool,
     ) -> Result<DiscoveryResult> {
         let (text, target_weights, target_styles, session_id, font_set) = {
             let guard = state.current_session.lock().unwrap();
@@ -259,8 +258,8 @@ impl Discoverer {
             let rendering = &s.algorithm.rendering;
             (
                 rendering.text.clone(),
-                rendering.weights.clone(),
-                rendering.styles.clone(),
+                rendering.effective_weights().to_vec(),
+                rendering.effective_styles().to_vec(),
                 s.session_id.clone(),
                 rendering.font_set.clone(),
             )
@@ -467,7 +466,6 @@ impl Discoverer {
 
         state.update_session(|session| {
             session.discovered_fonts = discovered.discovered_fonts.clone();
-            session.has_upright_fallback = used_upright_fallback;
         })?;
 
         Ok(discovered)

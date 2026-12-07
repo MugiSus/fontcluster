@@ -34,8 +34,6 @@ export const ja: Dictionary = {
     fonts: 'フォント',
     italic: 'イタリック',
     fontStyle: '書体スタイル',
-    uprightFallback:
-      'Google Fonts で取得できなかったイタリック体の代わりに、同じウェイトの通常体を取得しました。',
     model: 'モデル',
     downloadModel: 'モデルをダウンロード ({{size}} MB)',
     modelDownloading: 'モデルをダウンロード中...',

@@ -7,11 +7,21 @@ import type {
   SessionConfig,
   VectorizingOptions,
 } from '@/types/session';
+import type { FontWeight } from '@/types/font';
+
+export const FALLBACK_WEIGHTS: FontWeight[] = [400];
+export const FALLBACK_STYLES = ['normal'] as const;
+
+export function effectiveRenderingWeights(
+  rendering: RenderingOptions,
+): FontWeight[] {
+  return rendering.weights.length ? rendering.weights : FALLBACK_WEIGHTS;
+}
 
 export const DEFAULT_RENDERING_CONFIG: RenderingOptions = {
   text: 'A',
-  weights: [400],
-  styles: ['normal'],
+  weights: [],
+  styles: [],
   font_set: 'google_fonts_popular300',
   font_size: 224,
 };

@@ -54,6 +54,8 @@ import {
   DEFAULT_CLUSTERING_CONFIG,
   DEFAULT_PROFILE_ATTRIBUTES,
   DEFAULT_RENDERING_CONFIG,
+  FALLBACK_STYLES,
+  FALLBACK_WEIGHTS,
   DEFAULT_VECTORIZING_CONFIG,
   FONTCLIP_PRECISION_MODELS,
 } from '@/constants/session';
@@ -115,7 +117,7 @@ function parseRenderingConfig(
     text:
       (formdata.get('rendering-text') as string) ||
       DEFAULT_RENDERING_CONFIG.text,
-    weights: weights.length > 0 ? weights : DEFAULT_RENDERING_CONFIG.weights,
+    weights,
     styles,
     font_set: (formdata.get('rendering-font-set') ??
       DEFAULT_RENDERING_CONFIG.font_set) as FontSet,
@@ -240,7 +242,7 @@ export function ControlContent() {
   const [renderResetCount, setRenderResetCount] = createSignal(0);
   const [draftStyles, setDraftStyles] = createSignal<FontStyle[]>();
   const renderingStyles = (): FontStyle[] =>
-    draftStyles() ?? appState.session.algorithm.rendering.styles ?? ['normal'];
+    draftStyles() ?? appState.session.algorithm.rendering.styles ?? [];
   const [clusterResetCount, setClusterResetCount] = createSignal(0);
   const [draftModelId, setDraftModelId] = createSignal(readSavedModelId());
   const [draftAttributes, setDraftAttributes] = createSignal<
@@ -569,6 +571,7 @@ export function ControlContent() {
                     isMultiple
                     weights={[100, 200, 300, 400, 500, 600, 700, 800, 900]}
                     defaultValue={appState.session.algorithm.rendering.weights}
+                    emptySelectionFallback={FALLBACK_WEIGHTS}
                     isCompact
                   />
                 </fieldset>
@@ -583,14 +586,8 @@ export function ControlContent() {
                   </span>
                   <FontStyleSelector
                     value={renderingStyles()}
-                    emptySelectionFallback={
-                      DEFAULT_RENDERING_CONFIG.styles ?? ['normal']
-                    }
+                    emptySelectionFallback={FALLBACK_STYLES}
                     onChange={setDraftStyles}
-                    hasUprightFallback={
-                      !isRenderingEnabled() &&
-                      !!appState.session.has_upright_fallback
-                    }
                   />
                 </fieldset>
               </li>
