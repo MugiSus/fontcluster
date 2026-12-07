@@ -168,7 +168,7 @@ export function EmphasisControls(props: EmphasisControlsProps) {
 
             <For each={EMPHASIS_ATTRIBUTES}>
               {(attribute) => {
-                const label = t.controlPanel.equalizer.attributes[attribute];
+                const label = t.controlPanel.attributeNames[attribute];
                 return (
                   <>
                     <span

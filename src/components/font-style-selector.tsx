@@ -30,7 +30,7 @@ export function FontStyleSelector(props: FontStyleSelectorProps) {
         ? { multiple: false as const, value: props.value[0] ?? null }
         : { multiple: true as const, value: props.value })}
       showDot
-      aria-label={t.controlPanel.fontStyle()}
+      aria-label={t.common.fontStyle()}
       emptySelectionFallback={props.emptySelectionFallback}
       onChange={handleChange}
       class='gap-0.5'

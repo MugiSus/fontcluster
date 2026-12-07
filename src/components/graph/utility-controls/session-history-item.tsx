@@ -88,13 +88,13 @@ export function SessionHistoryItem(props: SessionHistoryItemProps) {
               <span class='font-bold text-muted-foreground capitalize'>
                 {isRunning()
                   ? session().status.process_status === 'empty'
-                    ? t.graph.utilityControls.sessionHistory.statusRendering()
+                    ? t.graph.utilityControls.sessionHistory.status.rendering()
                     : session().status.process_status === 'rendered'
-                      ? t.graph.utilityControls.sessionHistory.statusVectorizing()
+                      ? t.graph.utilityControls.sessionHistory.status.vectorizing()
                       : session().status.process_status === 'vectorized'
-                        ? t.graph.utilityControls.sessionHistory.statusAnalyzing()
-                        : t.graph.utilityControls.sessionHistory.statusClustering()
-                  : t.graph.utilityControls.sessionHistory.statusStopped()}
+                        ? t.graph.utilityControls.sessionHistory.status.analyzing()
+                        : t.graph.utilityControls.sessionHistory.status.clustering()
+                  : t.graph.utilityControls.sessionHistory.status.stopped()}
               </span>
             </Show>
             <time class='truncate text-muted-foreground'>
@@ -189,7 +189,7 @@ export function SessionHistoryItem(props: SessionHistoryItemProps) {
                 <HistoryIcon class='size-3.5' />
               </TooltipTrigger>
               <TooltipContent>
-                {t.graph.utilityControls.sessionHistory.restore()}
+                {t.graph.utilityControls.sessionHistory.openSession()}
               </TooltipContent>
             </Tooltip>
           </Show>
@@ -206,7 +206,7 @@ export function SessionHistoryItem(props: SessionHistoryItemProps) {
                 <PlayIcon class='size-3.5' />
               </TooltipTrigger>
               <TooltipContent>
-                {t.graph.utilityControls.sessionHistory.continueProcessing()}
+                {t.graph.utilityControls.sessionHistory.resume()}
               </TooltipContent>
             </Tooltip>
           </Show>

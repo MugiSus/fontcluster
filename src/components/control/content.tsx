@@ -218,7 +218,8 @@ export function ControlContent() {
     download,
     isDownloading,
   } = useModelCatalog();
-  const fontSetLabel = (fontSet: FontSet) => t.controlPanel.fontSets[fontSet]();
+  const fontSetLabel = (fontSet: FontSet) =>
+    t.controlPanel.render.fontSets[fontSet]();
   const readSavedModelId = () => {
     const id = appState.session.algorithm.vectorizing?.model_id;
     return id && FONTCLIP_PRECISION_MODELS.includes(id)
@@ -555,7 +556,7 @@ export function ControlContent() {
                   )}
                 >
                   <SelectHiddenSelect />
-                  <SelectProperty label={t.controlPanel.fonts()}>
+                  <SelectProperty label={t.controlPanel.render.fonts()}>
                     <SelectValue<FontSet> class='mr-2.5 min-w-0 flex-1 text-right'>
                       {(state) => fontSetLabel(state.selectedOption())}
                     </SelectValue>
@@ -582,7 +583,7 @@ export function ControlContent() {
                   class='flex items-center justify-between'
                 >
                   <span class='text-xs font-medium text-muted-foreground'>
-                    {t.controlPanel.italic()}
+                    {t.controlPanel.render.italic()}
                   </span>
                   <FontStyleSelector
                     value={renderingStyles()}
@@ -601,7 +602,7 @@ export function ControlContent() {
                     class='absolute inset-y-0 left-0 flex items-center gap-1.5 font-medium data-disabled:opacity-50'
                   >
                     <TypeIcon class='mb-0.5 size-3.5' />
-                    {t.controlPanel.text()}
+                    {t.controlPanel.render.sampleText()}
                   </TextFieldLabel>
                   <TextFieldInput
                     type='text'
@@ -616,7 +617,7 @@ export function ControlContent() {
               </li>
               <li>
                 <NumberProperty
-                  label={t.controlPanel.textSize()}
+                  label={t.controlPanel.render.textSize()}
                   name='rendering-font-size'
                   disabled={!isRenderingEnabled()}
                   defaultValue={appState.session.algorithm.rendering.font_size}
@@ -678,7 +679,7 @@ export function ControlContent() {
                 }}
               >
                 <SelectHiddenSelect />
-                <SelectProperty label={t.controlPanel.model()}>
+                <SelectProperty label={t.controlPanel.vectorize.model()}>
                   <SelectValue<string> class='mr-2.5 min-w-0 flex-1 text-right'>
                     {(state) => modelLabel(state.selectedOption())}
                   </SelectValue>
@@ -697,7 +698,7 @@ export function ControlContent() {
                     onClick={() => {
                       void download(model().id).catch((error) => {
                         toast.error(
-                          t.controlPanel.modelDownloadFailed({
+                          t.controlPanel.vectorize.downloadFailed({
                             error: String(error),
                           }),
                         );
@@ -706,8 +707,8 @@ export function ControlContent() {
                   >
                     <CircleArrowDownIcon aria-hidden='true' />
                     {isDownloading()
-                      ? t.controlPanel.modelDownloading()
-                      : t.controlPanel.downloadModel({
+                      ? t.controlPanel.vectorize.downloadingModel()
+                      : t.controlPanel.vectorize.downloadModel({
                           size: (
                             model().downloadSize / 1_000_000
                           ).toLocaleString(locale(), {
@@ -725,7 +726,7 @@ export function ControlContent() {
                   title={catalogWarning() ?? undefined}
                 >
                   <CircleAlertIcon class='size-3.5 shrink-0' />
-                  <span>{t.controlPanel.modelCatalogWarning()}</span>
+                  <span>{t.controlPanel.vectorize.catalogWarning()}</span>
                   <Button
                     type='button'
                     variant='link'
@@ -733,7 +734,7 @@ export function ControlContent() {
                     disabled={catalog.loading}
                     onClick={() => void refetch()}
                   >
-                    {t.controlPanel.modelCatalogRetry()}
+                    {t.controlPanel.vectorize.catalogRetry()}
                   </Button>
                 </div>
               </li>
@@ -767,7 +768,7 @@ export function ControlContent() {
             <Show when={clusterResetCount() + 1} keyed>
               <li>
                 <SwitchProperty
-                  label={t.controlPanel.useAnalyzedAttributes()}
+                  label={t.controlPanel.cluster.useAnalyzedAttributes()}
                   name='clustering-use-analyzed-attributes'
                   disabled={!isClusteringEnabled()}
                   checked={useAnalyzedAttributes()}
@@ -776,7 +777,7 @@ export function ControlContent() {
               </li>
               <li class={useAnalyzedAttributes() ? undefined : 'hidden'}>
                 <SwitchProperty
-                  label={t.controlPanel.enableZScoring()}
+                  label={t.controlPanel.cluster.zScoring()}
                   name='clustering-enable-z-scoring'
                   disabled={!isClusteringEnabled()}
                   checked={isZScoringEnabled()}
@@ -800,7 +801,9 @@ export function ControlContent() {
                   )}
                 >
                   <SelectHiddenSelect />
-                  <SelectProperty label={t.controlPanel.linkageMethod()}>
+                  <SelectProperty
+                    label={t.controlPanel.cluster.linkageMethod()}
+                  >
                     <SelectValue<ClusteringMethod> class='mr-2.5 min-w-0 flex-1 text-right'>
                       {(state) =>
                         CLUSTERING_METHOD_LABELS[state.selectedOption()]
@@ -812,7 +815,7 @@ export function ControlContent() {
               </li>
               <li class={useAnalyzedAttributes() ? 'hidden' : undefined}>
                 <SwitchProperty
-                  label={t.controlPanel.preprocessPca()}
+                  label={t.controlPanel.cluster.pcaPreprocessing()}
                   name='clustering-enable-preprocess-pca'
                   disabled={!isClusteringEnabled()}
                   checked={isPreprocessPcaEnabled()}
@@ -822,7 +825,7 @@ export function ControlContent() {
               <Show when={isPreprocessPcaEnabled()}>
                 <li class={useAnalyzedAttributes() ? 'hidden' : undefined}>
                   <NumberProperty
-                    label={t.controlPanel.preprocessDimensions()}
+                    label={t.controlPanel.cluster.pcaDimensions()}
                     name='clustering-preprocessing-dimensions'
                     disabled={!isClusteringEnabled()}
                     defaultValue={
@@ -837,7 +840,7 @@ export function ControlContent() {
               </Show>
               <li>
                 <NumberProperty
-                  label={t.controlPanel.groupingThreshold()}
+                  label={t.controlPanel.cluster.threshold()}
                   name='clustering-distance-threshold'
                   disabled={!isClusteringEnabled()}
                   defaultValue={
@@ -849,7 +852,7 @@ export function ControlContent() {
               </li>
               <li>
                 <NumberProperty
-                  label={t.controlPanel.targetClusters()}
+                  label={t.controlPanel.cluster.targetClusters()}
                   name='clustering-target-cluster-count'
                   disabled={!isClusteringEnabled()}
                   defaultValue={
