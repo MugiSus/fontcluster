@@ -38,6 +38,7 @@ import {
   GRAPH_SIZE,
   SAMPLE_IMAGE_BOX_HEIGHT_PX,
   SAMPLE_IMAGE_BOX_WIDTH_PX,
+  SELECTED_RING_RADIUS_PX,
 } from './constants';
 import { profilePointKey } from './layouts/attribute-profile-layout';
 import { GraphGlLayer } from './gl/graph-gl-layer';
@@ -161,7 +162,6 @@ export function GraphViewer(props: GraphViewerProps) {
   };
 
   // The font selection is shared with the list. Only its axis belongs to this view.
-  const profilePickRadius = () => 14 * viewport.zoomFactor();
   const [selectedProfileAxis, setSelectedProfileAxis] = createSignal(0);
   const pickProfile = (x: number, y: number, radius?: number) => {
     const layout = profileLayout();
@@ -178,8 +178,7 @@ export function GraphViewer(props: GraphViewerProps) {
   };
   const selection = useGraphSelection({
     getGraphPointFromEvent: viewport.getGraphPointFromEvent,
-    getSelectionRadius: () =>
-      profileLayout() ? profilePickRadius() : 40 * viewport.zoomFactor(),
+    getSelectionRadius: () => SELECTED_RING_RADIUS_PX * viewport.zoomFactor(),
     findSelectablePoint: (x, y, radius) =>
       profileLayout()
         ? pickProfile(x, y, radius)
