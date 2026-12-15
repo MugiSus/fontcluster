@@ -151,26 +151,22 @@ export function createAttributeMagnetsLayout(
       const active = untrack(activeMagnets);
       const gain = MAGNET_STRENGTH / Math.sqrt(Math.max(1, active.length));
       for (const node of nodes) {
-        // A weak spring balances repulsion in open space. With all poles off,
-        // return directly to the original map without collision deadlocks.
+        // A weak spring keeps fonts near their original positions. With all
+        // magnets off, return directly to the map without collision deadlocks.
         force
           .subVectors(node.home, node)
           .multiplyScalar(active.length ? 0.09 : 0.32);
         let weight = 0;
         for (const { magnet, axis } of active) {
           const score = node.scores[axis];
-          if (!score) continue;
-          // Let strong matches overtake neighbours, but keep repulsion bounded
-          // whichever polarity the user has chosen.
-          const strength =
-            score * magnet.multiplier > 0
-              ? score * Math.abs(score)
-              : Math.tanh(score / 1.5);
+          // Polarity selects which side of the mean the magnet attracts.
+          if (!score || score * magnet.multiplier <= 0) continue;
+          const strength = score ** 2 * Math.abs(magnet.multiplier);
           direction.subVectors(magnet, node);
           const falloff = 1 + direction.lengthSq() / fieldRadiusSq;
-          const pull = (strength * gain * magnet.multiplier) / falloff;
+          const pull = (strength * gain) / falloff;
           force.addScaledVector(direction, pull);
-          weight += Math.abs(pull);
+          weight += pull;
         }
         // Scale the combined force so the balance between magnets is unchanged.
         const step = active.length
