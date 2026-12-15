@@ -113,10 +113,6 @@ export function GraphViewer(props: GraphViewerProps) {
     graphHeight: () => activeGraphLayout()?.height ?? GRAPH_SIZE,
     resetCenter: () => {
       const layout = activeGraphLayout();
-      if (layout?.mode === 'attribute-magnets') {
-        // Reserve space below the ring for the names, multipliers and filter dock.
-        return { x: layout.width / 2, y: layout.height * 0.52 };
-      }
       if (layout?.mode === 'attribute-profile') {
         return {
           x: layout.width / 2,
@@ -623,7 +619,13 @@ export function GraphViewer(props: GraphViewerProps) {
         <GraphListOverlay list={fontList} />
       </Show>
       <Show when={graph.allPoints().length > 0 && magnetsLayout()} keyed>
-        {(layout) => <AttributeMagnets layout={layout} viewport={viewport} />}
+        {(layout) => (
+          <AttributeMagnets
+            layout={layout}
+            viewport={viewport}
+            selectedKey={selection.selectedKey()}
+          />
+        )}
       </Show>
       <Show when={props.showSamples}>
         <Show when={!appState.ui.isSessionLoading}>

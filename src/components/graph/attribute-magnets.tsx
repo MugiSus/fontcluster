@@ -8,6 +8,11 @@ import {
   onMount,
   Show,
 } from 'solid-js';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useI18n } from '@/i18n';
 import { getClusterCssColor } from '@/lib/cluster-colors';
 import { cn } from '@/lib/utils';
@@ -21,12 +26,18 @@ import { getViewBoxCenter } from './viewbox';
 interface AttributeMagnetsProps {
   layout: AttributeMagnetsLayout;
   viewport: GraphViewportController;
+  selectedKey: string | null;
 }
 
+const strengthFormat = new Intl.NumberFormat('en', {
+  signDisplay: 'exceptZero',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 const TRACKPAD_PX_PER_STEP = 24;
 
 export function AttributeMagnets(props: AttributeMagnetsProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const center = createMemo(() => getViewBoxCenter(props.viewport.viewBox()));
   const zoom = () => props.viewport.zoomFactor();
   const [adjustingAxis, setAdjustingAxis] = createSignal<number>();
@@ -65,7 +76,10 @@ export function AttributeMagnets(props: AttributeMagnetsProps) {
           let button!: HTMLButtonElement;
           const name = () => t.controlPanel.attributeNames[magnet().id]();
           const angle = createMemo(() => magnet().colorAngle);
-          const multiplier = () => `×${magnet().multiplier.toFixed(1)}`;
+          const strength = () => {
+            const key = props.selectedKey;
+            return key ? props.layout.strength(key, axis) : undefined;
+          };
 
           onMount(() => {
             // DragGesture captures the pointer and suppresses the click after
@@ -90,67 +104,74 @@ export function AttributeMagnets(props: AttributeMagnetsProps) {
           });
 
           return (
-            <button
-              ref={button}
-              type='button'
-              aria-label={`${name()} ${multiplier()}`}
-              aria-description={
-                magnet().isAvailable
-                  ? t.graph.magnets.hint()
-                  : t.graph.magnets.unavailable()
-              }
-              aria-pressed={magnet().isActive}
-              aria-disabled={!magnet().isAvailable}
-              onPointerDown={() => props.viewport.stopInertia()}
-              onClick={() => props.layout.toggle(axis)}
-              onWheel={(event: WheelEvent) => {
-                if (magnet().isAvailable) adjustByWheel(event, axis);
-              }}
-              class={cn(
-                'group pointer-events-auto absolute top-1/2 left-1/2 -mt-4 -ml-4 flex size-8 touch-none items-center justify-center rounded-full border border-muted-foreground bg-background text-muted-foreground outline-none hover:z-10 hover:bg-accent focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:z-10',
-                magnet().isAvailable
-                  ? 'cursor-grab active:cursor-grabbing'
-                  : 'cursor-not-allowed opacity-40',
-              )}
-              style={{
-                transform: `translate(${(magnet().x - center().x) / zoom()}px,${(magnet().y - center().y) / zoom()}px)`,
-              }}
-            >
-              <Show when={magnet().isActive}>
-                <span
-                  aria-hidden='true'
-                  class='pointer-events-none absolute inset-0.5 rounded-full border-2'
-                  style={{
-                    'border-color': getClusterCssColor(angle()),
-                    // Cut a 2px vertical strip out of the inner ring only.
-                    'mask-image':
-                      'linear-gradient(to right, black calc(50% - 1px), transparent 0 calc(50% + 1px), black 0)',
-                  }}
-                />
-              </Show>
-              <span
+            <Tooltip>
+              <TooltipTrigger
+                ref={button}
+                type='button'
+                aria-label={name()}
+                aria-pressed={magnet().isActive}
+                aria-disabled={!magnet().isAvailable}
+                onPointerDown={() => props.viewport.stopInertia()}
+                onClick={() => props.layout.toggle(axis)}
+                onWheel={(event: WheelEvent) => {
+                  if (magnet().isAvailable) adjustByWheel(event, axis);
+                }}
                 class={cn(
-                  'pointer-events-none absolute top-full left-1/2 mt-1.5 w-max max-w-18 -translate-x-1/2 text-center text-[11px] leading-tight font-medium text-foreground dark:text-white',
-                  zoom() > 1.25 && 'text-xxs leading-none tracking-tight',
-                  zoom() > 1.65 &&
-                    'hidden group-hover:block group-focus-visible:block',
+                  'group pointer-events-auto absolute top-1/2 left-1/2 -mt-4 -ml-4 flex size-8 touch-none items-center justify-center rounded-full border border-muted-foreground bg-background text-muted-foreground outline-none hover:z-10 hover:bg-accent focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:z-10',
+                  magnet().isAvailable
+                    ? 'cursor-grab active:cursor-grabbing'
+                    : 'cursor-not-allowed opacity-40',
                 )}
+                style={{
+                  transform: `translate(${(magnet().x - center().x) / zoom()}px,${(magnet().y - center().y) / zoom()}px)`,
+                }}
               >
-                {name()}
-                <Show when={magnet().multiplier !== 1}>
+                <Show when={magnet().isActive}>
+                  <span
+                    aria-hidden='true'
+                    class='pointer-events-none absolute inset-0.5 rounded-full border-2'
+                    style={{
+                      'border-color': getClusterCssColor(angle()),
+                      // Cut a 2px vertical strip out of the inner ring only.
+                      'mask-image':
+                        'linear-gradient(to right, black calc(50% - 1px), transparent 0 calc(50% + 1px), black 0)',
+                    }}
+                  />
+                </Show>
+                <Show
+                  when={adjustingAxis() === axis || magnet().multiplier !== 1}
+                >
                   <span
                     class={cn(
-                      'block text-xxs leading-none tracking-tight tabular-nums',
+                      'pointer-events-none text-xxs leading-none font-medium tracking-tighter text-foreground tabular-nums',
                       adjustingAxis() !== axis &&
-                        !magnet().isActive &&
-                        'opacity-65',
+                        'hidden group-hover:block group-focus-visible:block',
                     )}
                   >
-                    {multiplier()}
+                    {magnet().multiplier.toFixed(1)}×
                   </span>
                 </Show>
-              </span>
-            </button>
+                <span
+                  class={cn(
+                    'pointer-events-none absolute top-full left-1/2 mt-1.5 w-max max-w-18 -translate-x-1/2 text-center text-[11px] leading-tight font-medium text-foreground dark:text-white',
+                    zoom() > 1.25 && 'text-xxs leading-none tracking-tight',
+                    zoom() > 1.65 &&
+                      'hidden group-hover:block group-focus-visible:block',
+                  )}
+                >
+                  {name()}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>
+                {locale() === 'ja' ? `${magnet().id} · ` : ''}
+                <Show when={strength() !== undefined}>
+                  {strengthFormat.format(strength()!)} ·{' '}
+                </Show>
+                {magnet().isAvailable
+                  ? t.graph.magnets.hint()
+                  : t.graph.magnets.unavailable()}
+              </TooltipContent>
+            </Tooltip>
           );
         }}
       </Index>

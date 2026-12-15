@@ -27,13 +27,10 @@ export interface AttributeMagnet extends GraphCoordinate {
 
 export interface AttributeMagnetsLayout extends GraphLayoutBase<'attribute-magnets'> {
   readonly magnets: readonly AttributeMagnet[];
+  strength: (key: string, axis: number) => number | undefined;
   toggle: (axis: number) => void;
   move: (axis: number, position: GraphCoordinate) => void;
   adjustMultiplier: (axis: number, steps: number) => void;
-}
-
-function exertsForce(magnet: AttributeMagnet) {
-  return magnet.isActive && magnet.multiplier !== 0;
 }
 
 function createField(fonts: FontItemRecord) {
@@ -51,16 +48,13 @@ function createField(fonts: FontItemRecord) {
       scores.set(key, strengths);
     }
     const colorAngle = (axis * 2 * Math.PI) / count;
-    // Two lines below each magnet need more space along the vertical sides.
-    // Spread those angles slightly while keeping all magnets on the circle.
-    const angle = colorAngle - Math.PI / 2 - 0.05 * Math.sin(2 * colorAngle);
     return {
       id,
       colorAngle,
       isAvailable: rows.length > 0,
       isActive: false,
       multiplier: 1,
-      ...polarPoint(angle, RING_RADIUS),
+      ...polarPoint(colorAngle - Math.PI / 2, RING_RADIUS),
     };
   });
   return { magnets, scores };
@@ -75,7 +69,7 @@ export function createAttributeMagnetsLayout(
   );
   const activeMagnets = createMemo(() =>
     magnets().flatMap((magnet, axis) =>
-      exertsForce(magnet) ? [{ magnet, axis }] : [],
+      magnet.isActive ? [{ magnet, axis }] : [],
     ),
   );
   // D3 owns only these local particles. A repeatable neutral cloud requires
@@ -145,8 +139,7 @@ export function createAttributeMagnetsLayout(
     const previous = magnets()[axis]!;
     if (!previous.isAvailable) return;
     setMagnets((current) => current.with(axis, next));
-    if (exertsForce(previous) || exertsForce(next))
-      simulation.alpha(1).restart();
+    if (previous.isActive || next.isActive) simulation.alpha(1).restart();
   };
 
   return {
@@ -159,6 +152,10 @@ export function createAttributeMagnetsLayout(
     get magnets() {
       return magnets();
     },
+    strength(key, axis) {
+      const value = field.scores.get(key)?.[axis];
+      return Number.isFinite(value) ? value : undefined;
+    },
     toggle(axis) {
       const magnet = magnets()[axis]!;
       update(axis, { ...magnet, isActive: !magnet.isActive });
@@ -170,7 +167,7 @@ export function createAttributeMagnetsLayout(
       const magnet = magnets()[axis]!;
       // Work in tenths so reversing a scroll lands exactly on the same value.
       const tenths = Math.round(magnet.multiplier * 10) + steps;
-      const multiplier = MathUtils.clamp(tenths, -20, 20) / 10;
+      const multiplier = MathUtils.clamp(tenths, 1, 30) / 10;
       // At either limit, a trackpad's momentum shouldn't reheat the field.
       if (multiplier === magnet.multiplier) return;
       update(axis, { ...magnet, multiplier });
