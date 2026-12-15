@@ -16,8 +16,11 @@ import {
 } from './scatter-plot-layout';
 import type { GraphLayoutBase } from './types';
 
-// Distances are in units of the relaxed scatter plot's closest pair.
-const FIELD_RADIUS = 6;
+// Pull at one standard deviation, before distance falloff.
+const MAGNET_STRENGTH = 0.05;
+// With 50% velocity decay a resting font covers at most 1/8 of the gap on
+// its first tick, even for an extreme score at 3×.
+const MAX_PULL_PER_TICK = 0.25;
 
 export interface AttributeMagnet extends GraphCoordinate {
   readonly id: EmphasisAttribute;
@@ -31,6 +34,7 @@ export interface AttributeMagnetsLayout extends GraphLayoutBase<'attribute-magne
   readonly origin: GraphCoordinate;
   readonly ringSpacing: number;
   readonly magnets: readonly AttributeMagnet[];
+  readonly activeMagnets: readonly AttributeMagnet[];
   toggle: (axis: number) => void;
   move: (axis: number, position: GraphCoordinate) => void;
   adjustMultiplier: (axis: number, steps: number) => void;
@@ -49,10 +53,9 @@ function createField(fonts: FontItemRecord) {
     const rows = attributeProfiles(fonts, [id], true);
     for (const { item, values } of rows) {
       const key = item.meta.safe_name;
-      const strengths = scores.get(key) ?? new Float32Array(count).fill(NaN);
-      // Keep the sign of the z-score and soften the tails towards ±1.
-      strengths[axis] = Math.tanh(values[0]! / 1.5);
-      scores.set(key, strengths);
+      const profile = scores.get(key) ?? new Float32Array(count).fill(NaN);
+      profile[axis] = values[0]!;
+      scores.set(key, profile);
     }
     const colorAngle = (axis * 2 * Math.PI) / count;
     return {
@@ -110,6 +113,8 @@ export function createAttributeMagnetsLayout(
   // need enough room for neighbouring magnets to be individually accessible.
   const chord = 2 * Math.sin(Math.PI / field.magnets.length);
   const ringRadius = Math.max(circle.r * 1.15, 2 / chord);
+  // Peak pull at one ring radius keeps the whole map in reach at any density.
+  const fieldRadiusSq = ringRadius ** 2;
   const [magnets, setMagnets] = createSignal<readonly AttributeMagnet[]>(
     field.magnets.map((pole) => {
       // Give two-line labels extra vertical space along the sides of the ring.
@@ -129,7 +134,7 @@ export function createAttributeMagnetsLayout(
   const nodes = homes.map(({ key, home }) => ({
     key,
     home,
-    strengths: field.scores.get(key)!,
+    scores: field.scores.get(key)!,
     x: home.x,
     y: home.y,
     vx: 0,
@@ -144,7 +149,7 @@ export function createAttributeMagnetsLayout(
     .velocityDecay(0.5)
     .force('field', (alpha) => {
       const active = untrack(activeMagnets);
-      const gain = 0.8 / Math.sqrt(Math.max(1, active.length));
+      const gain = MAGNET_STRENGTH / Math.sqrt(Math.max(1, active.length));
       for (const node of nodes) {
         // A weak spring balances repulsion in open space. With all poles off,
         // return directly to the original map without collision deadlocks.
@@ -153,16 +158,24 @@ export function createAttributeMagnetsLayout(
           .multiplyScalar(active.length ? 0.09 : 0.32);
         let weight = 0;
         for (const { magnet, axis } of active) {
-          const strength = node.strengths[axis];
-          if (!strength) continue;
+          const score = node.scores[axis];
+          if (!score) continue;
+          // Let strong matches overtake neighbours, but keep repulsion bounded
+          // whichever polarity the user has chosen.
+          const strength =
+            score * magnet.multiplier > 0
+              ? score * Math.abs(score)
+              : Math.tanh(score / 1.5);
           direction.subVectors(magnet, node);
-          const falloff = 1 + direction.lengthSq() / FIELD_RADIUS ** 2;
+          const falloff = 1 + direction.lengthSq() / fieldRadiusSq;
           const pull = (strength * gain * magnet.multiplier) / falloff;
           force.addScaledVector(direction, pull);
           weight += Math.abs(pull);
         }
-        // Limit acceleration when multiple strong poles coincide.
-        const step = active.length ? alpha / Math.max(1, weight) : 1;
+        // Scale the combined force so the balance between magnets is unchanged.
+        const step = active.length
+          ? Math.min(alpha, MAX_PULL_PER_TICK / weight)
+          : 1;
         node.vx += force.x * step;
         node.vy += force.y * step;
       }
@@ -216,6 +229,9 @@ export function createAttributeMagnetsLayout(
     },
     get magnets() {
       return magnets();
+    },
+    get activeMagnets() {
+      return activeMagnets().map(({ magnet }) => magnet);
     },
     toggle(axis) {
       const magnet = magnets()[axis]!;

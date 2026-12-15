@@ -64,6 +64,7 @@ import { createProfileAxes } from './profile-axes';
 import { profilePointKey } from '@/components/graph/layouts/attribute-profile-layout';
 import { createAttributeProfileLayer } from './attribute-profile-layer';
 import { createScatterGridLayer } from './scatter-grid-layer';
+import { createMagnetFieldLayer } from './magnet-field-layer';
 
 ColorManagement.define({
   [DisplayP3ColorSpace]: DisplayP3ColorSpaceImpl,
@@ -396,6 +397,14 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     // Each layer owns its own reactive updates from the accessors below; this
     // hook only constructs them, wires the render loop, and sizes the renderer.
     const compositor = createGlowCompositor(graphWorkingColorSpace);
+    const magnetFields = createMagnetFieldLayer({
+      layout: () => {
+        const layout = props.layout();
+        return layout?.mode === 'attribute-magnets' ? layout : null;
+      },
+      colorSpace: graphOutputColorSpace,
+      requestRender: scheduleRender,
+    });
     const scatterGridLayer = createScatterGridLayer({
       layout: () => {
         const layout = props.layout();
@@ -513,7 +522,7 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     const pointHalos = new Group();
     pointHalos.add(pointLayer.halo, dendrogramAliasHaloLayer.halo);
     const graphBackplate = new Group();
-    graphBackplate.add(scatterGridLayer.group, dendrogramLayer);
+    graphBackplate.add(scatterGridLayer.group, dendrogramLayer, magnetFields);
     const foreground = new Group();
     foreground.add(
       profileAxes.group,
