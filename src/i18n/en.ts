@@ -142,7 +142,12 @@ export const en = {
       radialTree: 'Radial tree',
       horizontalTree: 'Horizontal tree',
       attributeChart: 'Attribute chart',
+      attributeMagnets: 'Attribute magnets',
       scatterPlot: 'Scatter plot',
+    },
+    magnets: {
+      hint: 'Click to toggle, drag to move, scroll to adjust strength',
+      unavailable: 'This attribute has not been analyzed',
     },
     toolbar: {
       select: 'Select',

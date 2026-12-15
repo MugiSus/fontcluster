@@ -76,7 +76,7 @@ declare global {
   }
 }
 
-function isMouseWheelZoom(event: WheelEvent): boolean {
+export function isDiscreteWheel(event: WheelEvent): boolean {
   if (typeof window.__fontclusterHasPreciseScroll === 'boolean') {
     return !window.__fontclusterHasPreciseScroll;
   }
@@ -337,7 +337,7 @@ export function useGraphViewport(
       return;
     }
 
-    if (!event.shiftKey && deltaY !== 0 && isMouseWheelZoom(event)) {
+    if (!event.shiftKey && deltaY !== 0 && isDiscreteWheel(event)) {
       const focus = getGraphPointFromEvent(event);
       if (!focus) return;
 

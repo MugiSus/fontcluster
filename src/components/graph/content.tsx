@@ -36,7 +36,16 @@ interface GraphContentProps {
 
 export function GraphContent(props: GraphContentProps) {
   const [toolMode, setToolMode] = createSignal<GraphToolMode>('drag');
-  const [showImages, setShowImages] = createSignal(true);
+  // Keep the magnet view's image toggle independent of the other views.
+  const [showGraphImages, setShowGraphImages] = createSignal(true);
+  const [showMagnetImages, setShowMagnetImages] = createSignal(true);
+  const isMagnetMode = () => appState.ui.graphMode === 'attribute-magnets';
+  const showImages = () =>
+    isMagnetMode() ? showMagnetImages() : showGraphImages();
+  const toggleImages = () => {
+    const setImages = isMagnetMode() ? setShowMagnetImages : setShowGraphImages;
+    setImages((shown) => !shown);
+  };
   const [showSamples, setShowSamples] = createSignal(true);
   const [showFontNames, setShowFontNames] = createSignal(false);
   const [showGlow, setShowGlow] = createSignal(false);
@@ -104,7 +113,7 @@ export function GraphContent(props: GraphContentProps) {
           isFilterOpen={isFilterOpen()}
           onToggleFilter={() => setIsFilterOpen((open) => !open)}
           onToolModeChange={setToolMode}
-          onToggleImages={() => setShowImages((shown) => !shown)}
+          onToggleImages={toggleImages}
           onToggleSamples={() => setShowSamples((shown) => !shown)}
           onToggleFontNames={() => setShowFontNames((shown) => !shown)}
           onToggleGlow={() => setShowGlow((shown) => !shown)}

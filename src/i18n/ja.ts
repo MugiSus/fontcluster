@@ -130,7 +130,12 @@ export const ja: Dictionary = {
       radialTree: '放射木',
       horizontalTree: '水平木',
       attributeChart: '属性チャート',
+      attributeMagnets: '属性マグネット',
       scatterPlot: '散布図',
+    },
+    magnets: {
+      hint: 'クリックでオン・オフ、ドラッグで移動、スクロールで磁力調整',
+      unavailable: 'この属性は未分析です',
     },
     toolbar: {
       select: '選択',

@@ -10,6 +10,7 @@ export const GRAPH_MODE_ORDER: readonly GraphMode[] = [
   'radial-tree',
   'horizontal-tree',
   'attribute-profile',
+  'attribute-magnets',
 ];
 
 export const GRAPH_MODE_CAPABILITIES: Record<GraphMode, GraphModeCapabilities> =
@@ -23,6 +24,7 @@ export const GRAPH_MODE_CAPABILITIES: Record<GraphMode, GraphModeCapabilities> =
       canSelectMergeNodes: true,
     },
     'attribute-profile': { source: 'attributes', canSelectMergeNodes: false },
+    'attribute-magnets': { source: 'attributes', canSelectMergeNodes: false },
     'scatter-plot': {
       source: 'scatter',
       canSelectMergeNodes: false,

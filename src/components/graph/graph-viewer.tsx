@@ -15,6 +15,7 @@ import {
   CircleSlash2Icon,
   GitForkIcon,
   LoaderIcon,
+  MagnetIcon,
   WaypointsIcon,
 } from 'lucide-solid';
 import { useI18n } from '@/i18n';
@@ -41,6 +42,7 @@ import {
   SELECTED_RING_RADIUS_PX,
 } from './constants';
 import { profilePointKey } from './layouts/attribute-profile-layout';
+import { AttributeMagnets } from './attribute-magnets';
 import { GraphGlLayer } from './gl/graph-gl-layer';
 import { SelectedFontActions } from './selected-font-actions';
 import { SelectedFontPreview } from './selected-font-preview';
@@ -100,6 +102,10 @@ export function GraphViewer(props: GraphViewerProps) {
     const layout = activeGraphLayout();
     return layout?.mode === 'attribute-profile' ? layout : null;
   });
+  const magnetsLayout = createMemo(() => {
+    const layout = activeGraphLayout();
+    return layout?.mode === 'attribute-magnets' ? layout : null;
+  });
   const viewport = useGraphViewport({
     getViewportElement: viewportElement,
     viewportSize: svgSize,
@@ -107,6 +113,10 @@ export function GraphViewer(props: GraphViewerProps) {
     graphHeight: () => activeGraphLayout()?.height ?? GRAPH_SIZE,
     resetCenter: () => {
       const layout = activeGraphLayout();
+      if (layout?.mode === 'attribute-magnets') {
+        // Reserve space below the ring for the names, multipliers and filter dock.
+        return { x: layout.width / 2, y: layout.height * 0.52 };
+      }
       if (layout?.mode === 'attribute-profile') {
         return {
           x: layout.width / 2,
@@ -115,7 +125,12 @@ export function GraphViewer(props: GraphViewerProps) {
       }
       return layout?.mode === 'scatter-plot' ? layout.origin : undefined;
     },
-    resetZoom: () => (activeGraphLayout()?.mode === 'scatter-plot' ? 2.5 : 1),
+    resetZoom: () => {
+      const mode = activeGraphLayout()?.mode;
+      if (mode === 'scatter-plot') return 2.5;
+      // Leave room between adjacent magnets for the labels underneath.
+      return mode === 'attribute-magnets' ? 1.1 : 1;
+    },
     onViewportChange: (center) => selection.selectNearestPoint(center),
     isMousePanEnabled: () => props.toolMode === 'drag',
     onTap: (event) => selection.selectFromMouseEvent(event),
@@ -191,7 +206,11 @@ export function GraphViewer(props: GraphViewerProps) {
     findDendrogramPoint,
     clearOnEmptyClick: () => {
       const mode = activeGraphLayout()?.mode;
-      return mode === 'attribute-profile' || mode === 'scatter-plot';
+      return (
+        mode === 'attribute-profile' ||
+        mode === 'scatter-plot' ||
+        mode === 'attribute-magnets'
+      );
     },
     copySelectedFont: (options) => props.copySelectedFont(options),
   });
@@ -464,6 +483,7 @@ export function GraphViewer(props: GraphViewerProps) {
       };
     }
     switch (appState.ui.graphMode) {
+      case 'attribute-magnets':
       case 'attribute-profile':
         return {
           title: t.graph.emptyState.analysisIncomplete.title(),
@@ -509,6 +529,9 @@ export function GraphViewer(props: GraphViewerProps) {
                     <Match when={appState.ui.graphMode === 'attribute-profile'}>
                       <ChartSplineIcon class='size-6' />
                     </Match>
+                    <Match when={magnetsLayout()}>
+                      <MagnetIcon class='size-6' />
+                    </Match>
                     <Match when={appState.ui.graphMode === 'scatter-plot'}>
                       <ChartScatterIcon class='size-6' />
                     </Match>
@@ -538,7 +561,11 @@ export function GraphViewer(props: GraphViewerProps) {
       >
         <GraphGlLayer
           ariaLabel={
-            profileLayout() ? t.graph.modes.attributeChart() : undefined
+            profileLayout()
+              ? t.graph.modes.attributeChart()
+              : magnetsLayout()
+                ? t.graph.modes.attributeMagnets()
+                : undefined
           }
           list={fontList}
           layout={activeGraphLayout}
@@ -594,6 +621,9 @@ export function GraphViewer(props: GraphViewerProps) {
 
       <Show when={props.showList}>
         <GraphListOverlay list={fontList} />
+      </Show>
+      <Show when={graph.allPoints().length > 0 && magnetsLayout()} keyed>
+        {(layout) => <AttributeMagnets layout={layout} viewport={viewport} />}
       </Show>
       <Show when={props.showSamples}>
         <Show when={!appState.ui.isSessionLoading}>

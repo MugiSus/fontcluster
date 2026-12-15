@@ -6,6 +6,7 @@ import {
   HandIcon,
   ImageIcon,
   ListIcon,
+  MagnetIcon,
   MousePointer2Icon,
   TagIcon,
   TelescopeIcon,
@@ -77,6 +78,8 @@ export function GraphToolbar(props: GraphToolbarProps) {
         return t.graph.modes.horizontalTree();
       case 'attribute-profile':
         return t.graph.modes.attributeChart();
+      case 'attribute-magnets':
+        return t.graph.modes.attributeMagnets();
       case 'scatter-plot':
         return t.graph.modes.scatterPlot();
       default:
@@ -118,6 +121,9 @@ export function GraphToolbar(props: GraphToolbarProps) {
           onClick={() => props.onCycleGraphMode()}
         >
           <Switch fallback={<WaypointsIcon class='size-4' />}>
+            <Match when={props.graphMode === 'attribute-magnets'}>
+              <MagnetIcon class='size-4' />
+            </Match>
             <Match when={props.graphMode === 'attribute-profile'}>
               <ChartSplineIcon class='size-4' />
             </Match>

@@ -28,12 +28,18 @@ function createSelectableFontPointTree(
 }
 
 export function createFontPointIndex() {
+  // Keep session metadata independent of the moving coordinates.
+  const samples = createMemo(() =>
+    Object.values(appState.fonts.displayData).map((item) => ({
+      item,
+      key: item.meta.safe_name,
+      colorAngle: getClusterColorAngle(item.computed?.clustering),
+    })),
+  );
   const points = createMemo<GraphPointData[]>(() => {
     const layout = activeGraphLayout();
     if (!layout) return [];
-    return Object.values(appState.fonts.displayData).flatMap((item) => {
-      const key = item.meta.safe_name;
-      const colorAngle = getClusterColorAngle(item.computed?.clustering);
+    return samples().flatMap(({ item, key, colorAngle }) => {
       if (layout.mode === 'attribute-profile') {
         const heights = layout.profiles.get(key);
         return heights
@@ -47,7 +53,9 @@ export function createFontPointIndex() {
           : [];
       }
       const position = layout.positionByKey.get(key);
-      return position ? [{ key, item, colorAngle, ...position }] : [];
+      return position
+        ? [{ key, item, colorAngle, x: position.x, y: position.y }]
+        : [];
     });
   });
   const byKey = createMemo(
@@ -77,7 +85,8 @@ export function createFontPointIndex() {
       // detail this thinning gates, so reduce the normal spacing.
       const isDenseLabelSpacing = !showImages && showFontNames;
       const detailGapPx =
-        appState.ui.graphMode === 'scatter-plot'
+        appState.ui.graphMode === 'scatter-plot' ||
+        appState.ui.graphMode === 'attribute-magnets'
           ? isDenseLabelSpacing
             ? 40
             : 60

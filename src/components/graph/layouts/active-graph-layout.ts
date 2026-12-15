@@ -13,13 +13,17 @@ import {
   createHorizontalTreeLayout,
   type HorizontalTreeLayout,
 } from './horizontal-tree-layout';
-
+import {
+  createAttributeMagnetsLayout,
+  type AttributeMagnetsLayout,
+} from './attribute-magnets-layout';
 import {
   createAttributeProfileLayout,
   type AttributeProfileLayout,
 } from './attribute-profile-layout';
 
 export type GraphLayout =
+  | AttributeMagnetsLayout
   | AttributeProfileLayout
   | RadialTreeLayout
   | HorizontalTreeLayout
@@ -35,6 +39,8 @@ const layoutState = createRoot(() => {
 
   const layout = createMemo<GraphLayout | null>(() => {
     switch (appState.ui.graphMode) {
+      case 'attribute-magnets':
+        return createAttributeMagnetsLayout(appState.fonts.displayData);
       case 'attribute-profile': {
         const clustering = appState.session.algorithm.clustering;
         const isStandardized =

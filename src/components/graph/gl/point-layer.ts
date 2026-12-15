@@ -265,8 +265,27 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
   // dedicated effects below don't run in this same flush (e.g. across a session
   // switch). Theme / filter are read untracked so this effect only re-runs on a
   // point-set change; the effects below own those.
-  createEffect(() => {
+  createEffect((previous: GraphPointData[] | undefined) => {
     const pointData = props.points();
+    // The magnet simulation moves the same points for many frames. Keep the
+    // GPU buffers and color mapping when only their coordinates have changed.
+    const positions = geometry.attributes['position'];
+    if (
+      positions &&
+      previous?.length === pointData.length &&
+      pointData.every(
+        (point, i) =>
+          point.key === previous[i]!.key &&
+          point.colorAngle === previous[i]!.colorAngle,
+      )
+    ) {
+      for (const [index, point] of pointData.entries()) {
+        positions.setXYZ(index, point.x, -point.y, 0);
+      }
+      positions.needsUpdate = true;
+      props.requestRender();
+      return pointData;
+    }
     setPoints(pointData);
     untrack(() => {
       setColors(pointData);
@@ -275,6 +294,7 @@ export function createPointLayer(props: PointLayerProps): PointLayer {
       setCoreVisibility(props.coreHiddenKeys?.());
     });
     props.requestRender();
+    return pointData;
   });
 
   // Active/dimmed state (filter / active weights).
