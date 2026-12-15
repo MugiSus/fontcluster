@@ -34,16 +34,18 @@ export function getZoomedViewBox({
   focusX,
   focusY,
   zoomFactor,
+  minimumWidth = MIN_VIEWBOX_SIZE,
 }: {
   viewBox: GraphViewBox;
   focusX: number;
   focusY: number;
   zoomFactor: number;
+  minimumWidth?: number;
 }): GraphViewBox {
   if (viewBox.width <= 0 || viewBox.height <= 0) return viewBox;
 
   const width = Math.min(
-    Math.max(viewBox.width * zoomFactor, MIN_VIEWBOX_SIZE),
+    Math.max(viewBox.width * zoomFactor, minimumWidth),
     MAX_VIEWBOX_SIZE,
   );
   const effectiveZoomFactor = width / viewBox.width;
@@ -60,9 +62,11 @@ export function getZoomedViewBox({
 export function getViewBoxFittingBounds({
   bounds,
   aspectRatio,
+  minimumWidth = MIN_VIEWBOX_SIZE,
 }: {
   bounds: GraphVisibleBounds;
   aspectRatio: number;
+  minimumWidth?: number;
 }): GraphViewBox | null {
   const boundsWidth = bounds.maxX - bounds.minX;
   const boundsHeight = bounds.maxY - bounds.minY;
@@ -74,7 +78,7 @@ export function getViewBoxFittingBounds({
     Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : 1;
 
   const width = Math.min(
-    Math.max(boundsWidth, boundsHeight * viewBoxAspectRatio, MIN_VIEWBOX_SIZE),
+    Math.max(boundsWidth, boundsHeight * viewBoxAspectRatio, minimumWidth),
     MAX_VIEWBOX_SIZE,
   );
   const height = width / viewBoxAspectRatio;

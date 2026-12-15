@@ -19,6 +19,7 @@ import {
 } from 'solid-js';
 import {
   GRAPH_PADDING,
+  MIN_VIEWBOX_SIZE,
   MAX_WHEEL_DELTA,
   MOUSE_WHEEL_ZOOM_DELTA_BASE,
   MOUSE_WHEEL_ZOOM_MAX_STEP,
@@ -46,8 +47,10 @@ interface UseGraphViewportProps {
   graphWidth: Accessor<number>;
   graphHeight: Accessor<number>;
   resetCenter: Accessor<GraphCoordinate | undefined>;
-  /** Magnification relative to fitting the graph bounds with padding. */
-  resetZoom: Accessor<number>;
+  /** Omit to fit the graph bounds with padding. */
+  resetPixelsPerUnit: Accessor<number | undefined>;
+  /** Reduce the initial scale if needed to fit the full layout with this inset. */
+  resetFitInsetPx: Accessor<number | undefined>;
   onViewportChange: (center: GraphCoordinate) => void;
   isMousePanEnabled: Accessor<boolean>;
   onTap: (event: PointerEvent) => void;
@@ -127,20 +130,40 @@ function getNormalizedWheelDelta(
 export function useGraphViewport(
   props: UseGraphViewportProps,
 ): GraphViewportController {
-  const graphWidth = createMemo(() => props.graphWidth());
-  const graphHeight = createMemo(() => props.graphHeight());
+  const frameSettings = createMemo(() => ({
+    width: props.graphWidth(),
+    height: props.graphHeight(),
+    center: props.resetCenter(),
+    pixelsPerUnit: props.resetPixelsPerUnit(),
+    fitInsetPx: props.resetFitInsetPx(),
+  }));
+  const shortSide = createMemo(() => {
+    const size = props.viewportSize();
+    return Math.min(size.width, size.height);
+  });
   const resetViewBox = createMemo<GraphViewBox>(() => {
-    const zoom = props.resetZoom();
-    const width = (graphWidth() + GRAPH_PADDING * 2) / zoom;
-    const height = (graphHeight() + GRAPH_PADDING * 2) / zoom;
-    const center = props.resetCenter();
+    const graph = frameSettings();
+    const side = graph.pixelsPerUnit ? shortSide() : 0;
+    let span =
+      graph.pixelsPerUnit && side > 0 ? side / graph.pixelsPerUnit : undefined;
+    if (graph.fitInsetPx !== undefined && span !== undefined) {
+      const available = Math.max(side - 2 * graph.fitInsetPx, side / 2);
+      span = Math.max(
+        span,
+        (Math.max(graph.width, graph.height) * side) / available,
+      );
+    }
+    const width = span ?? graph.width + GRAPH_PADDING * 2;
+    const height = span ?? graph.height + GRAPH_PADDING * 2;
     return {
-      x: (center?.x ?? graphWidth() / 2) - width / 2,
-      y: (center?.y ?? graphHeight() / 2) - height / 2,
+      x: (graph.center?.x ?? graph.width / 2) - width / 2,
+      y: (graph.center?.y ?? graph.height / 2) - height / 2,
       width,
       height,
     };
   });
+  const minimumWidth = () =>
+    MIN_VIEWBOX_SIZE / (frameSettings().pixelsPerUnit ?? 1);
   const initialViewBox = untrack(resetViewBox);
 
   const [viewBox, setViewBox] = createSignal(initialViewBox);
@@ -178,18 +201,17 @@ export function useGraphViewport(
   };
 
   createEffect(
-    on(
-      resetViewBox,
-      (nextViewBox) => {
-        stopInertia();
-        cancelFrame(commitViewBox);
-        shouldNotifyViewportChange = false;
-        // Keep layout geometry and its camera framing in the same paint.
-        latestViewBox = nextViewBox;
-        setViewBox(nextViewBox);
-      },
-      { defer: true },
-    ),
+    on([frameSettings, resetViewBox], ([settings, nextViewBox], previous) => {
+      // Follow resizes while at the default framing. A manual pan or zoom
+      // has its own view box and must survive until reset or a layout change.
+      if (previous?.[0] === settings && latestViewBox !== previous[1]) return;
+      stopInertia();
+      cancelFrame(commitViewBox);
+      shouldNotifyViewportChange = false;
+      // Keep layout geometry and its camera framing in the same paint.
+      latestViewBox = nextViewBox;
+      setViewBox(nextViewBox);
+    }),
   );
 
   onCleanup(() => {
@@ -292,6 +314,7 @@ export function useGraphViewport(
     queueViewBoxUpdate(
       getZoomedViewBox({
         viewBox: getCurrentViewBox(),
+        minimumWidth: minimumWidth(),
         focusX,
         focusY,
         zoomFactor,
@@ -305,6 +328,7 @@ export function useGraphViewport(
     const rect = props.getViewportElement()?.getBoundingClientRect();
     const nextViewBox = getViewBoxFittingBounds({
       bounds,
+      minimumWidth: minimumWidth(),
       aspectRatio:
         rect && rect.height > 0
           ? rect.width / rect.height

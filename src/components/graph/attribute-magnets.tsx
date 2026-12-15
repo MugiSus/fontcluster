@@ -40,6 +40,7 @@ export function AttributeMagnets(props: AttributeMagnetsProps) {
   const { t, locale } = useI18n();
   const center = createMemo(() => getViewBoxCenter(props.viewport.viewBox()));
   const zoom = () => props.viewport.zoomFactor();
+  const ringSpacingPx = createMemo(() => props.layout.ringSpacing / zoom());
   const [adjustingAxis, setAdjustingAxis] = createSignal<number>();
   const finishAdjustment = debounce(() => setAdjustingAxis(undefined), 750);
   let partialStep = 0;
@@ -117,7 +118,7 @@ export function AttributeMagnets(props: AttributeMagnetsProps) {
                   if (magnet().isAvailable) adjustByWheel(event, axis);
                 }}
                 class={cn(
-                  'group pointer-events-auto absolute top-1/2 left-1/2 -mt-4 -ml-4 flex size-8 touch-none items-center justify-center rounded-full border border-muted-foreground bg-background text-muted-foreground outline-none hover:z-10 hover:bg-accent focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:z-10',
+                  'group pointer-events-auto absolute top-1/2 left-1/2 -mt-4 -ml-4 flex size-8 touch-none items-center justify-center rounded-full border border-muted bg-background text-muted-foreground outline-none hover:z-10 hover:border-muted-foreground hover:bg-accent focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:z-10 aria-pressed:border-muted-foreground',
                   magnet().isAvailable
                     ? 'cursor-grab active:cursor-grabbing'
                     : 'cursor-not-allowed opacity-40',
@@ -154,8 +155,9 @@ export function AttributeMagnets(props: AttributeMagnetsProps) {
                 <span
                   class={cn(
                     'pointer-events-none absolute top-full left-1/2 mt-1.5 w-max max-w-18 -translate-x-1/2 text-center text-[11px] leading-tight font-medium text-foreground dark:text-white',
-                    zoom() > 1.25 && 'text-xxs leading-none tracking-tight',
-                    zoom() > 1.65 &&
+                    ringSpacingPx() < 54 &&
+                      'text-xxs leading-none tracking-tight',
+                    ringSpacingPx() < 40 &&
                       'hidden group-hover:block group-focus-visible:block',
                   )}
                 >

@@ -37,6 +37,7 @@ import {
 } from './layouts/active-graph-layout';
 import {
   GRAPH_SIZE,
+  SCATTER_SPACING_PX,
   SAMPLE_IMAGE_BOX_HEIGHT_PX,
   SAMPLE_IMAGE_BOX_WIDTH_PX,
   SELECTED_RING_RADIUS_PX,
@@ -58,6 +59,8 @@ import { useGraphSelection } from './use-graph-selection';
 import { useGraphViewport } from './use-graph-viewport';
 
 const POINTER_DRAG_THRESHOLD_PX = 4;
+// Leave room for the magnet labels and the filter tab below the ring.
+const MAGNET_INSET_PX = 72;
 
 export interface ViewportControls {
   zoomIn: () => void;
@@ -119,14 +122,18 @@ export function GraphViewer(props: GraphViewerProps) {
           y: layout.height / 2,
         };
       }
-      return layout?.mode === 'scatter-plot' ? layout.origin : undefined;
+      return layout?.mode === 'scatter-plot' ||
+        layout?.mode === 'attribute-magnets'
+        ? layout.origin
+        : undefined;
     },
-    resetZoom: () => {
+    resetPixelsPerUnit: () => {
       const mode = activeGraphLayout()?.mode;
-      if (mode === 'scatter-plot') return 2.5;
-      // Leave room between adjacent magnets for the labels underneath.
-      return mode === 'attribute-magnets' ? 1.1 : 1;
+      return mode === 'scatter-plot' || mode === 'attribute-magnets'
+        ? SCATTER_SPACING_PX
+        : undefined;
     },
+    resetFitInsetPx: () => (magnetsLayout() ? MAGNET_INSET_PX : undefined),
     onViewportChange: (center) => selection.selectNearestPoint(center),
     isMousePanEnabled: () => props.toolMode === 'drag',
     onTap: (event) => selection.selectFromMouseEvent(event),

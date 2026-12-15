@@ -13,12 +13,7 @@ import { type LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { BatchedText, Text } from 'troika-three-text';
-import { GRAPH_PADDING, GRAPH_SIZE } from '@/components/graph/constants';
-import { type ScatterAxisLabels } from '@/components/graph/layouts/scatter-plot-layout';
-import {
-  type GraphCoordinate,
-  type ScatterGridLine,
-} from '@/components/graph/types';
+import type { ScatterPlotLayout } from '@/components/graph/layouts/scatter-plot-layout';
 import {
   getBackgroundColor,
   getScatterGridColor,
@@ -43,12 +38,7 @@ const LABEL_GAP_PX = 6;
 const LABEL_FONT_SIZE_PX = 12;
 
 export interface ScatterGridLayerProps {
-  /** The σ gridlines to draw; empty outside scatter-plot mode. */
-  lines: Accessor<ScatterGridLine[]>;
-  /** Direct attribute axis labels when scatter-plot uses 1 or 2 attributes. */
-  axisLabels: Accessor<ScatterAxisLabels | undefined>;
-  /** Projected (0σ, 0σ) origin in graph space. */
-  origin: Accessor<GraphCoordinate | null>;
+  layout: Accessor<ScatterPlotLayout | null>;
   /** Encoded RGB space of the renderer's drawing buffer. */
   colorSpace: GraphOutputColorSpace;
   /** Whether the active theme is dark (picks the grid/background grays). */
@@ -94,14 +84,15 @@ export function createScatterGridLayer(
     ((camera: OrthographicCamera, zoom: number) => void) | undefined;
 
   createEffect(() => {
-    const gridLines = props.lines();
+    const layout = props.layout();
     const isDark = props.isDark();
     if (lines) {
       group.remove(lines);
       lines.geometry.dispose();
       lines = null;
     }
-    if (gridLines.length > 0) {
+    if (layout && layout.gridLines.length > 0) {
+      const { gridLines, width: size, padding } = layout;
       const background = new Color(getBackgroundColor({ isDark }));
       const meanColor = new Color(getScatterGridColor({ isDark }));
       const minorColor = new Color().lerpColors(
@@ -113,22 +104,8 @@ export function createScatterGridLayer(
       // World Y is the negated graph Y (graph space is y-down).
       const positions = gridLines.flatMap((line) =>
         line.axis === 'x'
-          ? [
-              line.position,
-              GRAPH_PADDING,
-              0,
-              line.position,
-              -(GRAPH_SIZE + GRAPH_PADDING),
-              0,
-            ]
-          : [
-              -GRAPH_PADDING,
-              -line.position,
-              0,
-              GRAPH_SIZE + GRAPH_PADDING,
-              -line.position,
-              0,
-            ],
+          ? [line.position, padding, 0, line.position, -(size + padding), 0]
+          : [-padding, -line.position, 0, size + padding, -line.position, 0],
       );
       const colors = gridLines.flatMap((line) => {
         const { r, g, b } = line.sigma === 0 ? meanColor : minorColor;
@@ -147,13 +124,13 @@ export function createScatterGridLayer(
   });
 
   createEffect(() => {
-    const axisLabels = props.axisLabels();
-    const origin = props.origin();
-    if (!axisLabels || !origin) {
+    const layout = props.layout();
+    if (!layout?.axisLabels) {
       positionLabels = undefined;
       return;
     }
 
+    const { axisLabels, origin, width: size, padding } = layout;
     const batched = new BatchedText();
     const labelMaterial = new ShaderMaterial({
       uniforms: {
@@ -229,11 +206,8 @@ export function createScatterGridLayer(
 
       leftLabel.position.set(
         Math.min(
-          GRAPH_SIZE,
-          Math.max(
-            -GRAPH_PADDING,
-            camera.left + (EDGE_INSET_PX + leftPad) * zoom,
-          ),
+          size,
+          Math.max(-padding, camera.left + (EDGE_INSET_PX + leftPad) * zoom),
         ),
         -origin.y - LABEL_GAP_PX * zoom,
         0,
@@ -242,7 +216,7 @@ export function createScatterGridLayer(
         Math.max(
           0,
           Math.min(
-            GRAPH_SIZE + GRAPH_PADDING,
+            size + padding,
             camera.right - (EDGE_INSET_PX + rightPad) * zoom,
           ),
         ),
@@ -252,8 +226,8 @@ export function createScatterGridLayer(
       topLabel?.position.set(
         origin.x + LABEL_GAP_PX * zoom,
         Math.max(
-          -GRAPH_SIZE,
-          Math.min(GRAPH_PADDING, camera.top - (EDGE_INSET_PX + topPad) * zoom),
+          -size,
+          Math.min(padding, camera.top - (EDGE_INSET_PX + topPad) * zoom),
         ),
         0,
       );
@@ -262,7 +236,7 @@ export function createScatterGridLayer(
         Math.min(
           0,
           Math.max(
-            -(GRAPH_SIZE + GRAPH_PADDING),
+            -(size + padding),
             camera.bottom + (EDGE_INSET_PX + bottomPad) * zoom,
           ),
         ),

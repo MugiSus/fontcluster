@@ -1,8 +1,8 @@
 import { forceCollide, forceSimulation } from 'd3-force';
+import { packEnclose } from 'd3-hierarchy';
 import { randomLcg } from 'd3-random';
 import { createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { MathUtils, Vector2 } from 'three';
-import { GRAPH_SIZE } from '@/components/graph/constants';
 import type { GraphCoordinate } from '@/components/graph/types';
 import {
   DEFAULT_PROFILE_ATTRIBUTES,
@@ -10,12 +10,14 @@ import {
 } from '@/constants/session';
 import { attributeProfiles } from '@/lib/attribute-profiles';
 import type { FontItemRecord } from '@/types/font';
-import { polarPoint } from './radial-tree-layout';
+import {
+  minimumPointSpacing,
+  type ScatterPlotLayout,
+} from './scatter-plot-layout';
 import type { GraphLayoutBase } from './types';
 
-const RING_RADIUS = GRAPH_SIZE * 0.43;
-const CLOUD_RADIUS = GRAPH_SIZE * 0.24;
-const FIELD_RADIUS = GRAPH_SIZE * 0.3;
+// Distances are in units of the relaxed scatter plot's closest pair.
+const FIELD_RADIUS = 6;
 
 export interface AttributeMagnet extends GraphCoordinate {
   readonly id: EmphasisAttribute;
@@ -26,6 +28,8 @@ export interface AttributeMagnet extends GraphCoordinate {
 }
 
 export interface AttributeMagnetsLayout extends GraphLayoutBase<'attribute-magnets'> {
+  readonly origin: GraphCoordinate;
+  readonly ringSpacing: number;
   readonly magnets: readonly AttributeMagnet[];
   strength: (key: string, axis: number) => number | undefined;
   toggle: (axis: number) => void;
@@ -54,77 +58,106 @@ function createField(fonts: FontItemRecord) {
       isAvailable: rows.length > 0,
       isActive: false,
       multiplier: 1,
-      ...polarPoint(colorAngle - Math.PI / 2, RING_RADIUS),
     };
   });
   return { magnets, scores };
 }
 
+function createHomes(keys: string[], scatter: ScatterPlotLayout) {
+  const random = randomLcg(0.42);
+  const homes = keys.map((key) => {
+    const point = scatter.positionByKey.get(key);
+    if (point) return { key, x: point.x, y: point.y, fx: point.x, fy: point.y };
+    // Attribute-only sessions can be explored before clustering. Fill only
+    // missing positions, keeping any available scatter coordinates fixed.
+    const angle = random() * Math.PI * 2;
+    const radius = Math.sqrt(random() * keys.length);
+    return {
+      key,
+      x: scatter.origin.x + radius * Math.cos(angle),
+      y: scatter.origin.y + radius * Math.sin(angle),
+    };
+  });
+  const hasMissing = homes.some((point) => point.fx === undefined);
+  if (hasMissing) {
+    forceSimulation(homes).stop().force('collide', forceCollide(0.5)).tick(32);
+  }
+  const gap =
+    hasMissing || keys.length !== scatter.positionByKey.size
+      ? minimumPointSpacing(homes)
+      : 1;
+  return homes.map(({ key, x, y }) => ({
+    key,
+    home: new Vector2(x / gap, y / gap),
+  }));
+}
+
 export function createAttributeMagnetsLayout(
   fonts: FontItemRecord,
+  scatter: ScatterPlotLayout,
 ): AttributeMagnetsLayout {
   const field = createField(fonts);
+  const homes = createHomes([...field.scores.keys()].sort(), scatter);
+  // Fit the minimum enclosing circle once, before any magnetic motion.
+  const circle = homes.length
+    ? packEnclose(homes.map(({ home }) => ({ x: home.x, y: home.y, r: 0 })))
+    : { ...scatter.origin, r: 0 };
+  const origin = { x: circle.x, y: circle.y };
+  // Leave 15% clearance around the points. Even tiny collections
+  // need enough room for neighbouring magnets to be individually accessible.
+  const chord = 2 * Math.sin(Math.PI / field.magnets.length);
+  const ringRadius = Math.max(circle.r * 1.15, 2 / chord);
   const [magnets, setMagnets] = createSignal<readonly AttributeMagnet[]>(
-    field.magnets,
+    field.magnets.map((pole) => ({
+      ...pole,
+      x: origin.x + Math.sin(pole.colorAngle) * ringRadius,
+      y: origin.y - Math.cos(pole.colorAngle) * ringRadius,
+    })),
   );
   const activeMagnets = createMemo(() =>
     magnets().flatMap((magnet, axis) =>
       magnet.isActive ? [{ magnet, axis }] : [],
     ),
   );
-  // D3 owns only these local particles. A repeatable neutral cloud requires
-  // neither a clustering result nor a particular order in the session file.
-  const random = randomLcg(0.42);
-  const nodes = [...field.scores.keys()].sort().map((key) => {
-    const position = polarPoint(
-      random() * Math.PI * 2,
-      Math.sqrt(random()) * CLOUD_RADIUS,
-    );
-    return {
-      key,
-      strengths: field.scores.get(key)!,
-      ...position,
-      vx: 0,
-      vy: 0,
-    };
-  });
-  const spacing = Math.min(12, 150 / Math.sqrt(Math.max(1, nodes.length)));
+  const nodes = homes.map(({ key, home }) => ({
+    key,
+    home,
+    strengths: field.scores.get(key)!,
+    x: home.x,
+    y: home.y,
+    vx: 0,
+    vy: 0,
+  }));
+  const direction = new Vector2();
+  const force = new Vector2();
+  const collide = forceCollide<(typeof nodes)[number]>(0.5);
   const simulation = forceSimulation(nodes)
     .stop()
-    .force('collide', forceCollide(spacing))
-    .tick(12);
-  const homes = nodes.map(({ x, y }) => new Vector2(x, y));
-  const center = new Vector2(GRAPH_SIZE / 2, GRAPH_SIZE / 2);
-  const direction = new Vector2();
-  const target = new Vector2();
-
-  // One signed field per active pole. The softened distance keeps the force
-  // finite at a pole, and a spring to each home bounds repulsion in open space.
-  simulation
-    .alphaDecay(0.08)
     .alphaMin(0.025)
     .velocityDecay(0.5)
     .force('field', (alpha) => {
       const active = untrack(activeMagnets);
-      const gain = 2.4 / Math.sqrt(Math.max(1, active.length));
-      for (const [index, node] of nodes.entries()) {
-        target.copy(homes[index]!);
+      const gain = 0.8 / Math.sqrt(Math.max(1, active.length));
+      for (const node of nodes) {
+        // A weak spring balances repulsion in open space. With all poles off,
+        // return directly to the original map without collision deadlocks.
+        force
+          .subVectors(node.home, node)
+          .multiplyScalar(active.length ? 0.09 : 0.32);
+        let weight = 0;
         for (const { magnet, axis } of active) {
           const strength = node.strengths[axis];
           if (!strength) continue;
           direction.subVectors(magnet, node);
           const falloff = 1 + direction.lengthSq() / FIELD_RADIUS ** 2;
-          target.addScaledVector(
-            direction,
-            (strength * gain * magnet.multiplier) / falloff,
-          );
+          const pull = (strength * gain * magnet.multiplier) / falloff;
+          force.addScaledVector(direction, pull);
+          weight += Math.abs(pull);
         }
-        target
-          .sub(center)
-          .clampLength(0, RING_RADIUS - 30)
-          .add(center);
-        node.vx += (target.x - node.x) * alpha * 0.26;
-        node.vy += (target.y - node.y) * alpha * 0.26;
+        // Limit acceleration when multiple strong poles coincide.
+        const step = active.length ? alpha / Math.max(1, weight) : 1;
+        node.vx += force.x * step;
+        node.vy += force.y * step;
       }
     });
 
@@ -133,19 +166,42 @@ export function createAttributeMagnetsLayout(
   const positions = new Map(nodes.map((node) => [node.key, node]));
   const [positionByKey, publish] = createSignal(positions, { equals: false });
   simulation.on('tick', () => publish(positions));
+  simulation.on('end', () => {
+    if (untrack(activeMagnets).length) return;
+    for (const node of nodes) {
+      node.x = node.home.x;
+      node.y = node.home.y;
+      node.vx = node.vy = 0;
+    }
+    publish(positions);
+  });
   onCleanup(() => simulation.stop());
 
-  const update = (axis: number, next: AttributeMagnet) => {
+  const update = (
+    axis: number,
+    patch: Partial<
+      Pick<AttributeMagnet, 'isActive' | 'x' | 'y' | 'multiplier'>
+    >,
+  ) => {
     const previous = magnets()[axis]!;
     if (!previous.isAvailable) return;
-    setMagnets((current) => current.with(axis, next));
-    if (previous.isActive || next.isActive) simulation.alpha(1).restart();
+    setMagnets((current) => current.with(axis, { ...previous, ...patch }));
+    // Reattaching a D3 force initializes every node. Dragging only reheats it.
+    if (patch.isActive !== undefined) {
+      const hasActive = activeMagnets().length > 0;
+      simulation
+        .force('collide', hasActive ? collide : null)
+        .alphaDecay(hasActive ? 0.08 : 0.18);
+    }
+    if (previous.isActive || patch.isActive) simulation.alpha(1).restart();
   };
 
   return {
     mode: 'attribute-magnets',
-    width: GRAPH_SIZE,
-    height: GRAPH_SIZE,
+    width: ringRadius * 2,
+    height: ringRadius * 2,
+    origin,
+    ringSpacing: ringRadius * chord,
     get positionByKey() {
       return positionByKey();
     },
@@ -158,10 +214,10 @@ export function createAttributeMagnetsLayout(
     },
     toggle(axis) {
       const magnet = magnets()[axis]!;
-      update(axis, { ...magnet, isActive: !magnet.isActive });
+      update(axis, { isActive: !magnet.isActive });
     },
     move(axis, position) {
-      update(axis, { ...magnets()[axis]!, ...position });
+      update(axis, position);
     },
     adjustMultiplier(axis, steps) {
       const magnet = magnets()[axis]!;
@@ -170,7 +226,7 @@ export function createAttributeMagnetsLayout(
       const multiplier = MathUtils.clamp(tenths, 1, 30) / 10;
       // At either limit, a trackpad's momentum shouldn't reheat the field.
       if (multiplier === magnet.multiplier) return;
-      update(axis, { ...magnet, multiplier });
+      update(axis, { multiplier });
     },
   };
 }

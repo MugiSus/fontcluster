@@ -397,17 +397,9 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
     // hook only constructs them, wires the render loop, and sizes the renderer.
     const compositor = createGlowCompositor(graphWorkingColorSpace);
     const scatterGridLayer = createScatterGridLayer({
-      lines: () => {
+      layout: () => {
         const layout = props.layout();
-        return layout?.mode === 'scatter-plot' ? layout.gridLines : [];
-      },
-      axisLabels: () => {
-        const layout = props.layout();
-        return layout?.mode === 'scatter-plot' ? layout.axisLabels : undefined;
-      },
-      origin: () => {
-        const layout = props.layout();
-        return layout?.mode === 'scatter-plot' ? layout.origin : null;
+        return layout?.mode === 'scatter-plot' ? layout : null;
       },
       colorSpace: graphOutputColorSpace,
       isDark,
