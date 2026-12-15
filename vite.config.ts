@@ -8,6 +8,8 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
   plugins: [solid(), tailwindcss()],
+  // Start discovery at the app entry, skipping HTML in local build artifacts.
+  optimizeDeps: { entries: ['index.html'] },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
@@ -31,8 +33,8 @@ export default defineConfig(async () => ({
         }
       : undefined,
     watch: {
-      // 3. tell vite to ignore watching `src-tauri`
-      ignored: ['**/src-tauri/**'],
+      // 3. skip native sources and local build artifacts
+      ignored: ['**/src-tauri/**', '**/output/**'],
     },
   },
 }));
