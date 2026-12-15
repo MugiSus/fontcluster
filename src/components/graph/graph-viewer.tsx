@@ -626,13 +626,7 @@ export function GraphViewer(props: GraphViewerProps) {
         <GraphListOverlay list={fontList} />
       </Show>
       <Show when={graph.allPoints().length > 0 && magnetsLayout()} keyed>
-        {(layout) => (
-          <AttributeMagnets
-            layout={layout}
-            viewport={viewport}
-            selectedKey={selection.selectedKey()}
-          />
-        )}
+        {(layout) => <AttributeMagnets layout={layout} viewport={viewport} />}
       </Show>
       <Show when={props.showSamples}>
         <Show when={!appState.ui.isSessionLoading}>

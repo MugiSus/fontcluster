@@ -36,10 +36,9 @@ interface GraphContentProps {
 
 export function GraphContent(props: GraphContentProps) {
   const [toolMode, setToolMode] = createSignal<GraphToolMode>('drag');
-  // Magnet motion is easiest to read as dots. Its image toggle shouldn't
-  // change the user's sample preference in the other views.
+  // Keep the magnet view's image toggle independent of the other views.
   const [showGraphImages, setShowGraphImages] = createSignal(true);
-  const [showMagnetImages, setShowMagnetImages] = createSignal(false);
+  const [showMagnetImages, setShowMagnetImages] = createSignal(true);
   const isMagnetMode = () => appState.ui.graphMode === 'attribute-magnets';
   const showImages = () =>
     isMagnetMode() ? showMagnetImages() : showGraphImages();

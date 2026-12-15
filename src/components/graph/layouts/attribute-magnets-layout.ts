@@ -31,10 +31,13 @@ export interface AttributeMagnetsLayout extends GraphLayoutBase<'attribute-magne
   readonly origin: GraphCoordinate;
   readonly ringSpacing: number;
   readonly magnets: readonly AttributeMagnet[];
-  strength: (key: string, axis: number) => number | undefined;
   toggle: (axis: number) => void;
   move: (axis: number, position: GraphCoordinate) => void;
   adjustMultiplier: (axis: number, steps: number) => void;
+}
+
+function exertsForce(magnet: AttributeMagnet) {
+  return magnet.isActive && magnet.multiplier !== 0;
 }
 
 function createField(fonts: FontItemRecord) {
@@ -108,15 +111,19 @@ export function createAttributeMagnetsLayout(
   const chord = 2 * Math.sin(Math.PI / field.magnets.length);
   const ringRadius = Math.max(circle.r * 1.15, 2 / chord);
   const [magnets, setMagnets] = createSignal<readonly AttributeMagnet[]>(
-    field.magnets.map((pole) => ({
-      ...pole,
-      x: origin.x + Math.sin(pole.colorAngle) * ringRadius,
-      y: origin.y - Math.cos(pole.colorAngle) * ringRadius,
-    })),
+    field.magnets.map((pole) => {
+      // Give two-line labels extra vertical space along the sides of the ring.
+      const angle = pole.colorAngle - 0.05 * Math.sin(2 * pole.colorAngle);
+      return {
+        ...pole,
+        x: origin.x + Math.sin(angle) * ringRadius,
+        y: origin.y - Math.cos(angle) * ringRadius,
+      };
+    }),
   );
   const activeMagnets = createMemo(() =>
     magnets().flatMap((magnet, axis) =>
-      magnet.isActive ? [{ magnet, axis }] : [],
+      exertsForce(magnet) ? [{ magnet, axis }] : [],
     ),
   );
   const nodes = homes.map(({ key, home }) => ({
@@ -185,15 +192,17 @@ export function createAttributeMagnetsLayout(
   ) => {
     const previous = magnets()[axis]!;
     if (!previous.isAvailable) return;
-    setMagnets((current) => current.with(axis, { ...previous, ...patch }));
+    const next = { ...previous, ...patch };
+    setMagnets((current) => current.with(axis, next));
+    if (!exertsForce(previous) && !exertsForce(next)) return;
     // Reattaching a D3 force initializes every node. Dragging only reheats it.
-    if (patch.isActive !== undefined) {
+    if (exertsForce(previous) !== exertsForce(next)) {
       const hasActive = activeMagnets().length > 0;
       simulation
         .force('collide', hasActive ? collide : null)
         .alphaDecay(hasActive ? 0.08 : 0.18);
     }
-    if (previous.isActive || patch.isActive) simulation.alpha(1).restart();
+    simulation.alpha(1).restart();
   };
 
   return {
@@ -208,10 +217,6 @@ export function createAttributeMagnetsLayout(
     get magnets() {
       return magnets();
     },
-    strength(key, axis) {
-      const value = field.scores.get(key)?.[axis];
-      return Number.isFinite(value) ? value : undefined;
-    },
     toggle(axis) {
       const magnet = magnets()[axis]!;
       update(axis, { isActive: !magnet.isActive });
@@ -223,7 +228,7 @@ export function createAttributeMagnetsLayout(
       const magnet = magnets()[axis]!;
       // Work in tenths so reversing a scroll lands exactly on the same value.
       const tenths = Math.round(magnet.multiplier * 10) + steps;
-      const multiplier = MathUtils.clamp(tenths, 1, 30) / 10;
+      const multiplier = MathUtils.clamp(tenths, -30, 30) / 10;
       // At either limit, a trackpad's momentum shouldn't reheat the field.
       if (multiplier === magnet.multiplier) return;
       update(axis, { multiplier });
