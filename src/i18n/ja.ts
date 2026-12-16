@@ -164,6 +164,10 @@ export const ja: Dictionary = {
         title: 'データがありません',
         hint: '処理を完了するとここにグラフが表示されます',
       },
+      noMatches: {
+        title: '条件に一致するフォントがありません',
+        hint: '検索語や絞り込み条件を変更してください',
+      },
       analysisIncomplete: {
         title: 'アナライズが完了していません',
         hint: 'コックピットでアナライズを実行するとグラフが表示されます',

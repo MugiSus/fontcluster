@@ -203,7 +203,11 @@ export function createProfileAxes(props: {
       const targets = new Map<Text, Color>();
       const key = props.selectedKey();
       const heights = key ? layout.profiles.get(key) : undefined;
-      if (heights === undefined) {
+      // A single match or a constant population has no extremes to highlight.
+      if (
+        heights === undefined ||
+        (layout.enableZScoring && heights.every((y) => y === layout.height / 2))
+      ) {
         for (const { upper, lower } of attributes) {
           targets.set(upper, mutedForeground);
           targets.set(lower, mutedForeground);

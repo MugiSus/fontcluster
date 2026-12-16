@@ -219,9 +219,16 @@ export function GraphViewer(props: GraphViewerProps) {
   });
 
   const previewKey = createMemo(() => {
-    if (!profileLayout()) return selection.selectedKey();
     const key = selection.selectedKey();
-    return key && appState.fonts.filteredKeys.has(key) ? key : null;
+    if (!key) return null;
+    const profile = profileLayout();
+    if (profile) {
+      return appState.fonts.filteredKeys.has(key) && profile.profiles.has(key)
+        ? key
+        : null;
+    }
+    const magnets = magnetsLayout();
+    return magnets && !magnets.positionByKey.has(key) ? null : key;
   });
 
   const clampedProfileAxis = () => {
@@ -488,6 +495,12 @@ export function GraphViewer(props: GraphViewerProps) {
     switch (appState.ui.graphMode) {
       case 'attribute-magnets':
       case 'attribute-profile':
+        if (appState.fonts.filteredKeys.size === 0) {
+          return {
+            title: t.graph.emptyState.noMatches.title(),
+            hint: t.graph.emptyState.noMatches.hint(),
+          };
+        }
         return {
           title: t.graph.emptyState.analysisIncomplete.title(),
           hint: t.graph.emptyState.analysisIncomplete.hint(),

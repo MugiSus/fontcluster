@@ -1,6 +1,6 @@
 import { mean, deviation } from 'd3-array';
 import { DEFAULT_PROFILE_ATTRIBUTES } from '@/constants/session';
-import { type FontItemRecord } from '@/types/font';
+import { type FontItem } from '@/types/font';
 import { type AttributeAxisConfig } from '@/types/session';
 
 export function resolveProfileAttributes(
@@ -14,26 +14,29 @@ export function resolveProfileAttributes(
   return [...DEFAULT_PROFILE_ATTRIBUTES];
 }
 
+export function attributeScore(item: FontItem, attribute: string) {
+  const scores = item.computed?.analysis?.attributes;
+  const score = scores?.default?.[attribute] ?? scores?.custom?.[attribute];
+  return score != null && Number.isFinite(score) ? score : undefined;
+}
+
 export function attributeProfiles(
-  fonts: FontItemRecord,
+  fonts: readonly FontItem[],
   attributes: readonly string[],
   enableZScoring: boolean,
 ) {
   if (attributes.length === 0) return [];
-  const rows = Object.values(fonts).flatMap((item) => {
-    const defaultScores = item.computed?.analysis?.attributes?.default;
-    const customScores = item.computed?.analysis?.attributes?.custom;
-    if (!defaultScores && !customScores) return [];
+  const rows = fonts.flatMap((item) => {
     const values: number[] = [];
     for (const attribute of attributes) {
-      const score = defaultScores?.[attribute] ?? customScores?.[attribute];
-      if (score == null || !Number.isFinite(score)) return [];
+      const score = attributeScore(item, attribute);
+      if (score === undefined) return [];
       values.push(score);
     }
     return [{ item, values }];
   });
   if (!enableZScoring) return rows;
-  // The reference population is the complete set of valid session profiles.
+  // Standardize over valid profiles in the supplied population only.
   // D3's deviation uses n-1, so convert it to the population deviation.
   const populationFactor = rows.length
     ? Math.sqrt((rows.length - 1) / rows.length)

@@ -30,6 +30,11 @@ export type GraphLayout =
   | ScatterPlotLayout;
 
 const layoutState = createRoot(() => {
+  const filteredFonts = () => {
+    const fonts = appState.fonts.displayData;
+    return Array.from(appState.fonts.filteredKeys, (key) => fonts[key]!);
+  };
+
   const topology = createMemo(() => {
     const dendrogram = appState.dendrogram;
     return dendrogram
@@ -67,6 +72,7 @@ const layoutState = createRoot(() => {
         return createAttributeMagnetsLayout(
           appState.fonts.displayData,
           scatter()!,
+          filteredFonts,
         );
       case 'attribute-profile': {
         const clustering = appState.session.algorithm.clustering;
@@ -74,7 +80,10 @@ const layoutState = createRoot(() => {
           clustering.source !== 'analyzed_attributes' ||
           clustering.enable_z_scoring;
         return createAttributeProfileLayout(
-          appState.fonts.displayData,
+          // Raw scores keep the session-wide scale and highlight threshold.
+          isStandardized
+            ? filteredFonts
+            : () => Object.values(appState.fonts.displayData),
           appState.session.algorithm.analysis?.attributes,
           isStandardized,
         );

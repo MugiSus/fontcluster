@@ -176,6 +176,10 @@ export const en = {
         title: 'No data',
         hint: 'Complete processing to display the graph here',
       },
+      noMatches: {
+        title: 'No matching fonts',
+        hint: 'Try a different search or change the filters',
+      },
       analysisIncomplete: {
         title: 'Analysis not completed',
         hint: 'Run Analyze in the cockpit to display the graph',

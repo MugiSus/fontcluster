@@ -1,15 +1,23 @@
-import { forceCollide, forceSimulation } from 'd3-force';
+import { forceCenter, forceCollide, forceSimulation } from 'd3-force';
 import { packEnclose } from 'd3-hierarchy';
 import { randomLcg } from 'd3-random';
-import { createMemo, createSignal, onCleanup, untrack } from 'solid-js';
+import {
+  type Accessor,
+  createComputed,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  untrack,
+} from 'solid-js';
 import { MathUtils, Vector2 } from 'three';
 import type { GraphCoordinate } from '@/components/graph/types';
 import {
   DEFAULT_PROFILE_ATTRIBUTES,
   type EmphasisAttribute,
 } from '@/constants/session';
-import { attributeProfiles } from '@/lib/attribute-profiles';
-import type { FontItemRecord } from '@/types/font';
+import { attributeProfiles, attributeScore } from '@/lib/attribute-profiles';
+import type { FontItem, FontItemRecord } from '@/types/font';
 import {
   minimumPointSpacing,
   type ScatterPlotLayout,
@@ -30,6 +38,16 @@ export interface AttributeMagnet extends GraphCoordinate {
   readonly multiplier: number;
 }
 
+interface Particle {
+  key: string;
+  home: GraphCoordinate;
+  scores: Float32Array;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+}
+
 export interface AttributeMagnetsLayout extends GraphLayoutBase<'attribute-magnets'> {
   readonly origin: GraphCoordinate;
   readonly ringSpacing: number;
@@ -44,10 +62,10 @@ function exertsForce(magnet: AttributeMagnet) {
   return magnet.isActive && magnet.multiplier !== 0;
 }
 
-function createField(fonts: FontItemRecord) {
+function createField(fonts: readonly FontItem[]) {
   const scores = new Map<string, Float32Array>();
   const count = DEFAULT_PROFILE_ATTRIBUTES.length;
-  const magnets = DEFAULT_PROFILE_ATTRIBUTES.map((id, axis) => {
+  const available = DEFAULT_PROFILE_ATTRIBUTES.map((id, axis) => {
     // Standardize each axis independently. Missing scores must neither exclude
     // a font from the other axes nor contribute a false zero to their means.
     const rows = attributeProfiles(fonts, [id], true);
@@ -57,16 +75,9 @@ function createField(fonts: FontItemRecord) {
       profile[axis] = values[0]!;
       scores.set(key, profile);
     }
-    const colorAngle = (axis * 2 * Math.PI) / count;
-    return {
-      id,
-      colorAngle,
-      isAvailable: rows.length > 0,
-      isActive: false,
-      multiplier: 1,
-    };
+    return rows.length > 0;
   });
-  return { magnets, scores };
+  return { available, scores };
 }
 
 function createHomes(keys: string[], scatter: ScatterPlotLayout) {
@@ -101,9 +112,18 @@ function createHomes(keys: string[], scatter: ScatterPlotLayout) {
 export function createAttributeMagnetsLayout(
   fonts: FontItemRecord,
   scatter: ScatterPlotLayout,
+  filteredFonts: Accessor<readonly FontItem[]>,
 ): AttributeMagnetsLayout {
-  const field = createField(fonts);
-  const homes = createHomes([...field.scores.keys()].sort(), scatter);
+  // Keep the ring and original scatter anchors independent of the filter.
+  const keys = Object.values(fonts)
+    .filter((item) =>
+      DEFAULT_PROFILE_ATTRIBUTES.some(
+        (id) => attributeScore(item, id) !== undefined,
+      ),
+    )
+    .map((item) => item.meta.safe_name)
+    .sort();
+  const homes = createHomes(keys, scatter);
   // Fit the minimum enclosing circle once, before any magnetic motion.
   const circle = homes.length
     ? packEnclose(homes.map(({ home }) => ({ x: home.x, y: home.y, r: 0 })))
@@ -111,50 +131,57 @@ export function createAttributeMagnetsLayout(
   const origin = { x: circle.x, y: circle.y };
   // Leave 15% clearance around the points. Even tiny collections
   // need enough room for neighbouring magnets to be individually accessible.
-  const chord = 2 * Math.sin(Math.PI / field.magnets.length);
+  const chord = 2 * Math.sin(Math.PI / DEFAULT_PROFILE_ATTRIBUTES.length);
   const ringRadius = Math.max(circle.r * 1.15, 2 / chord);
   // Peak pull at one ring radius keeps the whole map in reach at any density.
   const fieldRadiusSq = ringRadius ** 2;
-  const [magnets, setMagnets] = createSignal<readonly AttributeMagnet[]>(
-    field.magnets.map((pole) => {
+  const [settings, setSettings] = createSignal(
+    DEFAULT_PROFILE_ATTRIBUTES.map((id, axis) => {
+      const colorAngle =
+        (axis * 2 * Math.PI) / DEFAULT_PROFILE_ATTRIBUTES.length;
       // Give two-line labels extra vertical space along the sides of the ring.
-      const angle = pole.colorAngle - 0.05 * Math.sin(2 * pole.colorAngle);
+      const angle = colorAngle - 0.05 * Math.sin(2 * colorAngle);
       return {
-        ...pole,
+        id,
+        colorAngle,
+        isActive: false,
+        multiplier: 1,
         x: origin.x + Math.sin(angle) * ringRadius,
         y: origin.y - Math.cos(angle) * ringRadius,
       };
     }),
   );
+  const field = createMemo(() => createField(filteredFonts()));
+  const magnets = createMemo<readonly AttributeMagnet[]>(() => {
+    const { available } = field();
+    return settings().map((magnet, axis) => ({
+      ...magnet,
+      isAvailable: available[axis]!,
+      isActive: available[axis]! && magnet.isActive,
+    }));
+  });
   const activeMagnets = createMemo(() =>
     magnets().flatMap((magnet, axis) =>
       exertsForce(magnet) ? [{ magnet, axis }] : [],
     ),
   );
-  const nodes = homes.map(({ key, home }) => ({
-    key,
-    home,
-    scores: field.scores.get(key)!,
-    x: home.x,
-    y: home.y,
-    vx: 0,
-    vy: 0,
-  }));
+  const isFiltered = () => field().scores.size < homes.length;
   const direction = new Vector2();
   const force = new Vector2();
-  const collide = forceCollide<(typeof nodes)[number]>(0.5);
-  const simulation = forceSimulation(nodes)
+  const collide = forceCollide<Particle>(0.5);
+  const simulation = forceSimulation<Particle>()
     .stop()
     .alphaMin(0.025)
     .velocityDecay(0.5)
     .force('field', (alpha) => {
       const active = untrack(activeMagnets);
+      const shouldGather = untrack(isFiltered);
       const gain = MAGNET_STRENGTH / Math.sqrt(Math.max(1, active.length));
-      for (const node of nodes) {
-        // A weak spring keeps fonts near their original positions. With all
-        // magnets off, return directly to the map without collision deadlocks.
+      for (const node of simulation.nodes()) {
+        // Filtered fonts share a central spring. Collisions keep them apart
+        // even when all magnets are off.
         force
-          .subVectors(node.home, node)
+          .subVectors(shouldGather ? origin : node.home, node)
           .multiplyScalar(active.length ? 0.09 : 0.32);
         let weight = 0;
         for (const { magnet, axis } of active) {
@@ -169,9 +196,10 @@ export function createAttributeMagnetsLayout(
           weight += pull;
         }
         // Scale the combined force so the balance between magnets is unchanged.
-        const step = active.length
-          ? Math.min(alpha, MAX_PULL_PER_TICK / weight)
-          : 1;
+        const step =
+          active.length || shouldGather
+            ? Math.min(alpha, MAX_PULL_PER_TICK / weight)
+            : 1;
         node.vx += force.x * step;
         node.vy += force.y * step;
       }
@@ -179,19 +207,51 @@ export function createAttributeMagnetsLayout(
 
   // D3 updates particles in place. Invalidate the position readers on each
   // tick without replacing the layout (which would also reset the camera).
-  const positions = new Map(nodes.map((node) => [node.key, node]));
-  const [positionByKey, publish] = createSignal(positions, { equals: false });
-  simulation.on('tick', () => publish(positions));
+  const [positionByKey, publish] = createSignal<
+    ReadonlyMap<string, GraphCoordinate>
+  >(new Map(), { equals: false });
+  const publishPositions = () => publish((positions) => positions);
+  simulation.on('tick', publishPositions);
   simulation.on('end', () => {
-    if (untrack(activeMagnets).length) return;
-    for (const node of nodes) {
+    if (untrack(isFiltered) || untrack(activeMagnets).length) return;
+    for (const node of simulation.nodes()) {
       node.x = node.home.x;
       node.y = node.home.y;
       node.vx = node.vy = 0;
     }
-    publish(positions);
+    publishPositions();
   });
   onCleanup(() => simulation.stop());
+
+  const configureForces = () => {
+    const shouldCollide = isFiltered() || activeMagnets().length > 0;
+    simulation
+      .force('collide', shouldCollide ? collide : null)
+      .alphaDecay(shouldCollide ? 0.08 : 0.18);
+  };
+
+  // Replace D3's particles and scores together, starting each match from
+  // its last visible position so the group moves toward the centre.
+  createComputed(
+    on(field, ({ scores }, previous) => {
+      const positions = positionByKey();
+      const nodes = homes.flatMap(({ key, home }) => {
+        const profile = scores.get(key);
+        if (!profile) return [];
+        const { x, y } = positions.get(key) ?? home;
+        return [{ key, home, scores: profile, x, y, vx: 0, vy: 0 }];
+      });
+      simulation.stop().nodes(nodes);
+      simulation.force(
+        'center',
+        isFiltered() ? forceCenter(origin.x, origin.y).strength(0.25) : null,
+      );
+      configureForces();
+      publish(new Map(nodes.map((node) => [node.key, node])));
+      if (nodes.length && (previous || isFiltered()))
+        simulation.alpha(1).restart();
+    }),
+  );
 
   const update = (
     axis: number,
@@ -201,15 +261,14 @@ export function createAttributeMagnetsLayout(
   ) => {
     const previous = magnets()[axis]!;
     if (!previous.isAvailable) return;
-    const next = { ...previous, ...patch };
-    setMagnets((current) => current.with(axis, next));
+    setSettings((current) =>
+      current.with(axis, { ...current[axis]!, ...patch }),
+    );
+    const next = magnets()[axis]!;
     if (!exertsForce(previous) && !exertsForce(next)) return;
     // Reattaching a D3 force initializes every node. Dragging only reheats it.
     if (exertsForce(previous) !== exertsForce(next)) {
-      const hasActive = activeMagnets().length > 0;
-      simulation
-        .force('collide', hasActive ? collide : null)
-        .alphaDecay(hasActive ? 0.08 : 0.18);
+      configureForces();
     }
     simulation.alpha(1).restart();
   };
