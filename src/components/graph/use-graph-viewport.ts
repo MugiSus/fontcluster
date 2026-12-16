@@ -5,6 +5,7 @@ import {
   animate,
   cancelFrame,
   frame,
+  mix,
   type AnimationPlaybackControls,
 } from 'motion';
 import {
@@ -64,7 +65,7 @@ export interface GraphViewportController {
   getGraphPointFromEvent: (event: MouseEvent) => GraphCoordinate | null;
   refreshViewportRect: () => void;
   zoomToBounds: (bounds: GraphVisibleBounds) => void;
-  stopInertia: () => void;
+  stopMotion: () => void;
   handleWheel: (event: WheelEvent) => void;
   handleZoomIn: (focus?: GraphCoordinate) => void;
   handleZoomOut: (focus?: GraphCoordinate) => void;
@@ -169,11 +170,14 @@ export function useGraphViewport(
   const [viewBox, setViewBox] = createSignal(initialViewBox);
   const [isDragging, setIsDragging] = createSignal(false);
   const [isPanning, setIsPanning] = createSignal(false);
+  const finishPanning = debounce(() => setIsPanning(false), 100);
 
-  let inertia: AnimationPlaybackControls | undefined;
-  const stopInertia = () => {
-    inertia?.stop();
-    inertia = undefined;
+  let motion: AnimationPlaybackControls | undefined;
+  let zoomTargetWidth: number | undefined;
+  const stopMotion = () => {
+    motion?.stop();
+    motion = undefined;
+    zoomTargetWidth = undefined;
   };
 
   let latestViewBox = initialViewBox;
@@ -185,7 +189,11 @@ export function useGraphViewport(
     shouldNotifyViewportChange = false;
     batch(() => {
       setViewBox(latestViewBox);
-      if (shouldNotify) props.onViewportChange(getViewBoxCenter(latestViewBox));
+      if (shouldNotify) {
+        setIsPanning(true);
+        finishPanning();
+        props.onViewportChange(getViewBoxCenter(latestViewBox));
+      }
     });
   };
 
@@ -205,7 +213,7 @@ export function useGraphViewport(
       // Follow resizes while at the default framing. A manual pan or zoom
       // has its own view box and must survive until reset or a layout change.
       if (previous?.[0] === settings && latestViewBox !== previous[1]) return;
-      stopInertia();
+      stopMotion();
       cancelFrame(commitViewBox);
       shouldNotifyViewportChange = false;
       // Keep layout geometry and its camera framing in the same paint.
@@ -215,7 +223,7 @@ export function useGraphViewport(
   );
 
   onCleanup(() => {
-    stopInertia();
+    stopMotion();
     cancelFrame(commitViewBox);
     shouldNotifyViewportChange = false;
   });
@@ -236,26 +244,6 @@ export function useGraphViewport(
       currentViewBox.height / currentSize.height,
     );
   });
-
-  const finishPanning = debounce(() => setIsPanning(false), 100);
-
-  // Show the indicator immediately and keep it visible until movement has
-  // stopped for 100ms, including gaps between input events.
-  createEffect(
-    on(
-      () => getViewBoxCenter(viewBox()),
-      (center, previous) => {
-        if (!previous) return;
-        // Ignore sub-0.01px rounding drift from zooming around the center.
-        const hasMoved =
-          Math.hypot(center.x - previous.x, center.y - previous.y) >
-          zoomFactor() * 0.01;
-        if (!hasMoved) return;
-        setIsPanning(true);
-        finishPanning();
-      },
-    ),
-  );
 
   // Cached viewport client rect. `getBoundingClientRect` forces a layout reflow, so
   // we measure it only at interaction starts (and lazily) instead of on every
@@ -279,9 +267,11 @@ export function useGraphViewport(
   const panByScreenDelta = ({
     deltaX,
     deltaY,
+    isPinching = false,
   }: {
     deltaX: number;
     deltaY: number;
+    isPinching?: boolean;
   }) => {
     const delta = getViewBoxDeltaFromScreenDelta({
       deltaX,
@@ -289,7 +279,7 @@ export function useGraphViewport(
       rect: viewportRect,
       viewBox: getCurrentViewBox(),
     });
-    if (!delta) return;
+    if (!delta || (delta.x === 0 && delta.y === 0)) return;
 
     queueViewBoxUpdate(
       getPannedViewBox({
@@ -297,33 +287,66 @@ export function useGraphViewport(
         deltaX: delta.x,
         deltaY: delta.y,
       }),
-      true,
+      !isPinching,
     );
+  };
+
+  const animateZoom = (target: GraphViewBox) => {
+    stopMotion();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      queueViewBoxUpdate(target);
+      return;
+    }
+    const from = getCurrentViewBox();
+    const interpolate = mix(from, target);
+    const ratio = target.width / from.width;
+    zoomTargetWidth = target.width;
+    motion = animate(0, 1, {
+      duration: 0.22,
+      ease: 'easeOut',
+      onUpdate: (progress) => {
+        // Interpolate scale logarithmically and use the same fraction for
+        // translation so the point under the cursor stays in place.
+        const t =
+          ratio === 1 ? progress : (ratio ** progress - 1) / (ratio - 1);
+        // Motion reuses its result object. Solid needs a new snapshot.
+        queueViewBoxUpdate(progress === 1 ? target : { ...interpolate(t) });
+      },
+      onComplete: () => {
+        motion = undefined;
+        zoomTargetWidth = undefined;
+      },
+    });
   };
 
   const zoomInto = ({
     focusX,
     focusY,
     zoomFactor,
+    isPinching = false,
   }: {
     focusX: number;
     focusY: number;
     zoomFactor: number;
+    isPinching?: boolean;
   }) => {
-    stopInertia();
-    queueViewBoxUpdate(
-      getZoomedViewBox({
-        viewBox: getCurrentViewBox(),
-        minimumWidth: minimumWidth(),
-        focusX,
-        focusY,
-        zoomFactor,
-      }),
-    );
+    if (isPinching) stopMotion();
+    const current = getCurrentViewBox();
+    // Accumulate wheel steps against the destination while retargeting
+    // from the camera's actual position.
+    const next = getZoomedViewBox({
+      viewBox: current,
+      minimumWidth: minimumWidth(),
+      focusX,
+      focusY,
+      zoomFactor:
+        (zoomFactor * (zoomTargetWidth ?? current.width)) / current.width,
+    });
+    if (isPinching) queueViewBoxUpdate(next);
+    else animateZoom(next);
   };
 
   const zoomToBounds = (bounds: GraphVisibleBounds) => {
-    stopInertia();
     const currentViewBox = getCurrentViewBox();
     const rect = props.getViewportElement()?.getBoundingClientRect();
     const nextViewBox = getViewBoxFittingBounds({
@@ -336,12 +359,11 @@ export function useGraphViewport(
     });
     if (!nextViewBox) return;
 
-    queueViewBoxUpdate(nextViewBox);
+    animateZoom(nextViewBox);
   };
 
   const handleWheel = (event: WheelEvent) => {
     event.preventDefault();
-    stopInertia();
     refreshViewportRect();
 
     const { deltaX, deltaY } = getNormalizedWheelDelta(
@@ -357,6 +379,7 @@ export function useGraphViewport(
         focusX: focus.x,
         focusY: focus.y,
         zoomFactor: ZOOM_FACTOR_RATIO ** (deltaY / PINCH_ZOOM_DELTA_BASE),
+        isPinching: !isDiscreteWheel(event),
       });
       return;
     }
@@ -382,6 +405,7 @@ export function useGraphViewport(
       return;
     }
 
+    stopMotion();
     panByScreenDelta({ deltaX, deltaY });
   };
 
@@ -404,8 +428,7 @@ export function useGraphViewport(
   };
 
   const handleReset = () => {
-    stopInertia();
-    queueViewBoxUpdate(resetViewBox());
+    animateZoom(resetViewBox());
   };
 
   // Gesture recognition owns pointer capture and multi-touch bookkeeping;
@@ -441,7 +464,7 @@ export function useGraphViewport(
           )
             return;
           if (first) {
-            stopInertia();
+            stopMotion();
             refreshViewportRect();
           }
           if (pinching || touches > 1) {
@@ -470,7 +493,7 @@ export function useGraphViewport(
               let previous = 0;
               // Animate screen-space distance along the release velocity.
               // Motion owns playback; camera updates stay in this adapter.
-              inertia = animate(0, keyframes, {
+              motion = animate(0, keyframes, {
                 duration,
                 ease: 'linear',
                 onUpdate: (distance) => {
@@ -482,7 +505,7 @@ export function useGraphViewport(
                   });
                 },
                 onComplete: () => {
-                  inertia = undefined;
+                  motion = undefined;
                 },
               });
             }
@@ -491,7 +514,7 @@ export function useGraphViewport(
         },
         onPinch: ({ first, last, origin, offset, delta, memo }) => {
           if (first) {
-            stopInertia();
+            stopMotion();
             refreshViewportRect();
           }
           setIsDragging(!last);
@@ -507,10 +530,12 @@ export function useGraphViewport(
               focusX: focus.x,
               focusY: focus.y,
               zoomFactor: (offset[0] - delta[0]) / offset[0],
+              isPinching: true,
             });
             panByScreenDelta({
               deltaX: previousOrigin[0] - origin[0],
               deltaY: previousOrigin[1] - origin[1],
+              isPinching: true,
             });
           }
           return origin;
@@ -524,7 +549,7 @@ export function useGraphViewport(
     );
     onCleanup(() => {
       gestures.destroy();
-      stopInertia();
+      stopMotion();
       setIsDragging(false);
     });
   });
@@ -537,7 +562,7 @@ export function useGraphViewport(
     getGraphPointFromEvent,
     refreshViewportRect,
     zoomToBounds,
-    stopInertia,
+    stopMotion,
     handleWheel,
     handleZoomIn,
     handleZoomOut,

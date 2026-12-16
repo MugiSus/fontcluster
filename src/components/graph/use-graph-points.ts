@@ -5,12 +5,11 @@ import { activeGraphLayout } from './layouts/active-graph-layout';
 import { profileAxisX } from './layouts/attribute-profile-layout';
 import { getViewBoxCenter } from './viewbox';
 import { appState } from '@/store';
-import { collectVisibleCartesianImageKeys } from './cartesian-image-visibility';
+import { createImageVisibility } from './image-visibility';
 import {
   type DendrogramImageAnchor,
   dendrogramImageAnchors,
 } from './dendrogram-edges';
-import { collectVisibleRadialImageKeys } from './radial-image-visibility';
 import { createFontPointIndex } from './font-point-index';
 import { type GraphViewBox, type GraphVisibleBounds } from './types';
 
@@ -25,7 +24,6 @@ interface UseGraphPointsProps {
 }
 
 export function useGraphPoints(props: UseGraphPointsProps) {
-  const index = createFontPointIndex();
   // The viewport publishes once per animation frame; derive detail visibility
   // from that same frame instead of retaining a snapshot until movement stops.
   const visibleBounds = createMemo<GraphVisibleBounds | null>(() => {
@@ -72,21 +70,17 @@ export function useGraphPoints(props: UseGraphPointsProps) {
     return profileAxisX(layout, axis);
   });
 
-  const visibleDetailKeys = createMemo(() => {
+  const index = createFontPointIndex(sampleAxisX);
+  const visibleDetailKeys = createMemo<Set<string>>((previous) => {
     const bounds = visibleBounds();
     if (!bounds || (!props.showImages() && !props.showFontNames()))
       return new Set<string>();
-    const axis = sampleAxisX();
-    // In attribute-profile mode, both sample images and font-name labels
-    // appear only along the active center axis.
-    const isAxisOnly = axis !== null;
-    if (isAxisOnly && (axis < bounds.minX || axis > bounds.maxX))
-      return new Set<string>();
     return index.getVisibleDetailKeys(
-      isAxisOnly ? { ...bounds, minX: axis, maxX: axis } : bounds,
+      bounds,
       props.zoomFactor(),
       props.showImages(),
       props.showFontNames(),
+      previous,
     );
   });
 
@@ -103,23 +97,13 @@ export function useGraphPoints(props: UseGraphPointsProps) {
       .addAll(selectableDendrogramAnchors()),
   );
 
+  const dendrogramVisibility = createMemo(() =>
+    createImageVisibility(selectableDendrogramAnchors()),
+  );
   const visibleDendrogramImageKeys = createMemo(() => {
     const bounds = visibleBounds();
     if (!bounds) return new Set<string>();
-
-    return appState.ui.graphMode === 'radial-tree'
-      ? collectVisibleRadialImageKeys(
-          selectableDendrogramAnchors(),
-          bounds,
-          props.zoomFactor(),
-          24,
-        )
-      : collectVisibleCartesianImageKeys(
-          selectableDendrogramAnchorTree(),
-          bounds,
-          props.zoomFactor(),
-          24,
-        );
+    return dendrogramVisibility()(bounds, props.zoomFactor() * 24);
   });
 
   const findSelectableDendrogramPoint = (

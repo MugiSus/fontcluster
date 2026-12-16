@@ -37,6 +37,7 @@ import {
 } from './layouts/active-graph-layout';
 import {
   GRAPH_SIZE,
+  MAGNET_SPACING_PX,
   SCATTER_SPACING_PX,
   SAMPLE_IMAGE_BOX_HEIGHT_PX,
   SAMPLE_IMAGE_BOX_WIDTH_PX,
@@ -70,6 +71,7 @@ export interface ViewportControls {
 
 interface GraphViewerProps {
   toolMode: GraphToolMode;
+  isAutoSelectEnabled: boolean;
   showPoints: boolean;
   showImages: boolean;
   showSamples: boolean;
@@ -129,12 +131,14 @@ export function GraphViewer(props: GraphViewerProps) {
     },
     resetPixelsPerUnit: () => {
       const mode = activeGraphLayout()?.mode;
-      return mode === 'scatter-plot' || mode === 'attribute-magnets'
-        ? SCATTER_SPACING_PX
-        : undefined;
+      if (mode === 'scatter-plot') return SCATTER_SPACING_PX;
+      if (mode === 'attribute-magnets') return MAGNET_SPACING_PX;
+      return undefined;
     },
     resetFitInsetPx: () => (magnetsLayout() ? MAGNET_INSET_PX : undefined),
-    onViewportChange: (center) => selection.selectNearestPoint(center),
+    onViewportChange: (center) => {
+      if (props.isAutoSelectEnabled) selection.selectNearestPoint(center);
+    },
     isMousePanEnabled: () => props.toolMode === 'drag',
     onTap: (event) => selection.selectFromMouseEvent(event),
   });
@@ -219,9 +223,16 @@ export function GraphViewer(props: GraphViewerProps) {
   });
 
   const previewKey = createMemo(() => {
-    if (!profileLayout()) return selection.selectedKey();
     const key = selection.selectedKey();
-    return key && appState.fonts.filteredKeys.has(key) ? key : null;
+    if (!key) return null;
+    const profile = profileLayout();
+    if (profile) {
+      return appState.fonts.filteredKeys.has(key) && profile.profiles.has(key)
+        ? key
+        : null;
+    }
+    const magnets = magnetsLayout();
+    return magnets && !magnets.positionByKey.has(key) ? null : key;
   });
 
   const clampedProfileAxis = () => {
@@ -488,6 +499,12 @@ export function GraphViewer(props: GraphViewerProps) {
     switch (appState.ui.graphMode) {
       case 'attribute-magnets':
       case 'attribute-profile':
+        if (appState.fonts.filteredKeys.size === 0) {
+          return {
+            title: t.graph.emptyState.noMatches.title(),
+            hint: t.graph.emptyState.noMatches.hint(),
+          };
+        }
         return {
           title: t.graph.emptyState.analysisIncomplete.title(),
           hint: t.graph.emptyState.analysisIncomplete.hint(),
@@ -575,7 +592,9 @@ export function GraphViewer(props: GraphViewerProps) {
           size={svgSize}
           zoomBounds={zoomBounds}
           showCrosshair={() =>
-            viewport.isPanning() && appState.ui.draggingFontSource !== 'list'
+            props.isAutoSelectEnabled &&
+            viewport.isPanning() &&
+            appState.ui.draggingFontSource !== 'list'
           }
           viewBox={viewport.viewBox}
           zoomFactor={viewport.zoomFactor}
@@ -607,7 +626,7 @@ export function GraphViewer(props: GraphViewerProps) {
           }}
           class='relative z-10 size-full touch-none select-none'
           onPointerDown={(event) => {
-            viewport.stopInertia();
+            viewport.stopMotion();
             if (event.pointerType === 'touch') event.preventDefault();
           }}
           style={{

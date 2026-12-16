@@ -1,11 +1,12 @@
 import { max } from 'd3-array';
 import { scaleLinear } from 'd3-scale';
+import { type Accessor, createMemo } from 'solid-js';
 import { DEFAULT_CLUSTERING_CONFIG } from '@/constants/session';
 import {
   attributeProfiles,
   resolveProfileAttributes,
 } from '@/lib/attribute-profiles';
-import type { FontItemRecord } from '@/types/font';
+import type { FontItem } from '@/types/font';
 import type { AttributeAxisConfig } from '@/types/session';
 
 const PROFILE_WIDTH = 1200;
@@ -15,17 +16,11 @@ const PLOT_HEIGHT = 480;
 export const profilePointKey = (fontKey: string, axis: number) =>
   `${axis}:${fontKey}`;
 
-export function createAttributeProfileLayout(
-  fonts: FontItemRecord,
-  configuredAttributes?: readonly AttributeAxisConfig[],
-  enableZScoring = DEFAULT_CLUSTERING_CONFIG.enable_z_scoring,
+function projectProfiles(
+  fonts: readonly FontItem[],
+  attributes: readonly string[],
+  enableZScoring: boolean,
 ) {
-  const attributes = resolveProfileAttributes(configuredAttributes);
-  const axisStep =
-    attributes.length > 1
-      ? Math.min(MAX_AXIS_STEP, PROFILE_WIDTH / (attributes.length - 1))
-      : 0;
-  const width = attributes.length > 1 ? axisStep * (attributes.length - 1) : 0;
   const rows = attributeProfiles(fonts, attributes, enableZScoring);
   // Keep zero centered. Empty or all-zero profiles need a nonzero scale.
   const observedLimit = max(rows, (row) => max(row.values, Math.abs)) || 1;
@@ -58,16 +53,49 @@ export function createAttributeProfileLayout(
     profiles.set(item.meta.safe_name, heights);
   });
   return {
+    // Match the stored heights' precision at exactly ±1σ (e.g. two fonts).
+    positiveThresholdY: Math.fround(profileY(highlightThreshold)),
+    negativeThresholdY: Math.fround(profileY(-highlightThreshold)),
+    ticks,
+    profiles,
+  };
+}
+
+export function createAttributeProfileLayout(
+  fonts: Accessor<readonly FontItem[]>,
+  configuredAttributes?: readonly AttributeAxisConfig[],
+  enableZScoring = DEFAULT_CLUSTERING_CONFIG.enable_z_scoring,
+) {
+  const attributes = resolveProfileAttributes(configuredAttributes);
+  const axisStep =
+    attributes.length > 1
+      ? Math.min(MAX_AXIS_STEP, PROFILE_WIDTH / (attributes.length - 1))
+      : 0;
+  const width = attributes.length > 1 ? axisStep * (attributes.length - 1) : 0;
+  // Filter changes update the vertical scale and curves together, while the
+  // axis arrangement and the user's current camera stay in place.
+  const projection = createMemo(() =>
+    projectProfiles(fonts(), attributes, enableZScoring),
+  );
+  return {
     mode: 'attribute-profile' as const,
     enableZScoring,
     attributes,
     axisStep,
     width,
     height: PLOT_HEIGHT,
-    positiveThresholdY: profileY(highlightThreshold),
-    negativeThresholdY: profileY(-highlightThreshold),
-    ticks,
-    profiles,
+    get positiveThresholdY() {
+      return projection().positiveThresholdY;
+    },
+    get negativeThresholdY() {
+      return projection().negativeThresholdY;
+    },
+    get ticks() {
+      return projection().ticks;
+    },
+    get profiles() {
+      return projection().profiles;
+    },
   };
 }
 

@@ -134,6 +134,7 @@ export const ja: Dictionary = {
       scatterPlot: '散布図',
     },
     magnets: {
+      gravity: '重力',
       hint: 'クリックでオン・オフ、ドラッグで移動、スクロールで磁力調整',
       unavailable: 'この属性は未分析です',
     },
@@ -142,6 +143,7 @@ export const ja: Dictionary = {
       move: '移動',
       zoom: 'ズーム',
       textPreview: 'テキストプレビュー',
+      autoSelect: '自動選択',
       sampleImages: 'サンプル画像',
       fontNames: 'フォント名',
       sampleList: 'サンプルリスト',
@@ -163,6 +165,10 @@ export const ja: Dictionary = {
       noData: {
         title: 'データがありません',
         hint: '処理を完了するとここにグラフが表示されます',
+      },
+      noMatches: {
+        title: '条件に一致するフォントがありません',
+        hint: '検索語や絞り込み条件を変更してください',
       },
       analysisIncomplete: {
         title: 'アナライズが完了していません',

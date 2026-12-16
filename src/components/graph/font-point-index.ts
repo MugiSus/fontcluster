@@ -1,4 +1,4 @@
-import { createMemo } from 'solid-js';
+import { type Accessor, createMemo } from 'solid-js';
 import { quadtree, type Quadtree } from 'd3-quadtree';
 import { appState } from '@/store';
 import { getClusterColorAngle } from '@/lib/cluster-colors';
@@ -7,8 +7,7 @@ import {
   profilePointKey,
 } from './layouts/attribute-profile-layout';
 import { activeGraphLayout } from './layouts/active-graph-layout';
-import { collectVisibleCartesianImageKeys } from './cartesian-image-visibility';
-import { collectVisibleRadialImageKeys } from './radial-image-visibility';
+import { createImageVisibility } from './image-visibility';
 import { type GraphPointData, type GraphVisibleBounds } from './types';
 
 function getSelectableFontPointData(
@@ -27,7 +26,7 @@ function createSelectableFontPointTree(
     .addAll(points);
 }
 
-export function createFontPointIndex() {
+export function createFontPointIndex(sampleAxisX: Accessor<number | null>) {
   // Keep session metadata independent of the moving coordinates.
   const samples = createMemo(() =>
     Object.values(appState.fonts.displayData).map((item) => ({
@@ -67,6 +66,15 @@ export function createFontPointIndex() {
   const selectableTree = createMemo(() =>
     createSelectableFontPointTree(selectablePoints()),
   );
+  const detailVisibility = createMemo(() => {
+    const axis = sampleAxisX();
+    const points = selectablePoints();
+    // Only the center profile axis participates in image and label spacing.
+    // Hit testing above still includes every axis.
+    return createImageVisibility(
+      axis === null ? points : points.filter((point) => point.x === axis),
+    );
+  });
 
   return {
     points,
@@ -80,6 +88,7 @@ export function createFontPointIndex() {
       scale: number,
       showImages: boolean,
       showFontNames: boolean,
+      previous: ReadonlySet<string> | undefined,
     ) => {
       // With images hidden and only name labels drawn, the labels are the sole
       // detail this thinning gates, so reduce the normal spacing.
@@ -93,19 +102,11 @@ export function createFontPointIndex() {
           : isDenseLabelSpacing
             ? 16
             : 32;
-      return appState.ui.graphMode === 'radial-tree'
-        ? collectVisibleRadialImageKeys(
-            selectablePoints(),
-            bounds,
-            scale,
-            detailGapPx,
-          )
-        : collectVisibleCartesianImageKeys(
-            selectableTree(),
-            bounds,
-            scale,
-            detailGapPx,
-          );
+      return detailVisibility()(
+        bounds,
+        scale * detailGapPx,
+        appState.ui.graphMode === 'attribute-magnets' ? previous : undefined,
+      );
     },
   };
 }

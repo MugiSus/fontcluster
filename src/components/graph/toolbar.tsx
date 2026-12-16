@@ -1,6 +1,7 @@
 import {
   ChartScatterIcon,
   ChartSplineIcon,
+  CrosshairIcon,
   FilterIcon,
   GitForkIcon,
   HandIcon,
@@ -34,6 +35,7 @@ import { type GraphToolMode } from './types';
 
 interface GraphToolbarProps {
   toolMode: GraphToolMode;
+  isAutoSelectEnabled: boolean;
   showImages: boolean;
   showSamples: boolean;
   showFontNames: boolean;
@@ -42,6 +44,7 @@ interface GraphToolbarProps {
   graphMode: GraphMode;
   isFilterOpen: boolean;
   onToolModeChange: (mode: GraphToolMode) => void;
+  onAutoSelectChange: (enabled: boolean) => void;
   onToggleImages: () => void;
   onToggleSamples: () => void;
   onToggleFontNames: () => void;
@@ -210,6 +213,32 @@ export function GraphToolbar(props: GraphToolbarProps) {
             <TypeIcon class='size-4' />
           </TooltipTrigger>
           <TooltipContent>{t.graph.toolbar.textPreview()}</TooltipContent>
+        </Tooltip>
+      </ToggleGroup>
+
+      <div class='pointer-events-none w-4 border-t' />
+
+      <ToggleGroup
+        multiple
+        class='flex-col gap-0'
+        orientation='vertical'
+        value={props.isAutoSelectEnabled ? ['autoSelect'] : []}
+        onChange={(values) =>
+          props.onAutoSelectChange(values.includes('autoSelect'))
+        }
+        showDot
+        dotSide='right'
+      >
+        <Tooltip placement='left'>
+          <TooltipTrigger
+            as={ToggleGroupItem<'button'>}
+            value='autoSelect'
+            class={toggleItemClass}
+            aria-label={t.graph.toolbar.autoSelect()}
+          >
+            <CrosshairIcon class='size-4' />
+          </TooltipTrigger>
+          <TooltipContent>{t.graph.toolbar.autoSelect()}</TooltipContent>
         </Tooltip>
       </ToggleGroup>
 
