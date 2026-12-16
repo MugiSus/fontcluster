@@ -146,6 +146,7 @@ export const en = {
       scatterPlot: 'Scatter plot',
     },
     magnets: {
+      gravity: 'Gravity',
       hint: 'Click to toggle, drag to move, scroll to adjust strength',
       unavailable: 'This attribute has not been analyzed',
     },
@@ -154,6 +155,7 @@ export const en = {
       move: 'Move',
       zoom: 'Zoom',
       textPreview: 'Text preview',
+      autoSelect: 'Auto-select',
       sampleImages: 'Sample images',
       fontNames: 'Font names',
       sampleList: 'Sample list',

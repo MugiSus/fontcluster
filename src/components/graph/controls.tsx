@@ -9,6 +9,7 @@ interface GraphControlsProps {
   controlAction?: JSX.Element;
   utilityControls?: JSX.Element;
   toolMode: GraphToolMode;
+  isAutoSelectEnabled: boolean;
   showImages: boolean;
   showSamples: boolean;
   showFontNames: boolean;
@@ -18,6 +19,7 @@ interface GraphControlsProps {
   isFilterOpen: boolean;
   zoomControls: ViewportControls | null;
   onToolModeChange: (mode: GraphToolMode) => void;
+  onAutoSelectChange: (enabled: boolean) => void;
   onToggleImages: () => void;
   onToggleSamples: () => void;
   onToggleFontNames: () => void;
@@ -37,6 +39,7 @@ export function GraphControls(props: GraphControlsProps) {
         </div>
         <GraphToolbar
           toolMode={props.toolMode}
+          isAutoSelectEnabled={props.isAutoSelectEnabled}
           showImages={props.showImages}
           showSamples={props.showSamples}
           showFontNames={props.showFontNames}
@@ -45,6 +48,7 @@ export function GraphControls(props: GraphControlsProps) {
           graphMode={props.graphMode}
           isFilterOpen={props.isFilterOpen}
           onToolModeChange={props.onToolModeChange}
+          onAutoSelectChange={props.onAutoSelectChange}
           onToggleImages={props.onToggleImages}
           onToggleSamples={props.onToggleSamples}
           onToggleFontNames={props.onToggleFontNames}

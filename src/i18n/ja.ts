@@ -134,6 +134,7 @@ export const ja: Dictionary = {
       scatterPlot: '散布図',
     },
     magnets: {
+      gravity: '重力',
       hint: 'クリックでオン・オフ、ドラッグで移動、スクロールで磁力調整',
       unavailable: 'この属性は未分析です',
     },
@@ -142,6 +143,7 @@ export const ja: Dictionary = {
       move: '移動',
       zoom: 'ズーム',
       textPreview: 'テキストプレビュー',
+      autoSelect: '自動選択',
       sampleImages: 'サンプル画像',
       fontNames: 'フォント名',
       sampleList: 'サンプルリスト',

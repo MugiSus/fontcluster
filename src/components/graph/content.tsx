@@ -50,6 +50,7 @@ export function GraphContent(props: GraphContentProps) {
   const [showFontNames, setShowFontNames] = createSignal(false);
   const [showGlow, setShowGlow] = createSignal(false);
   const [showList, setShowList] = createSignal(true);
+  const [isAutoSelectEnabled, setAutoSelectEnabled] = createSignal(true);
   const [isFilterOpen, setIsFilterOpen] = createSignal(false);
   const [viewportControls, setViewportControls] =
     createSignal<ViewportControls | null>(null);
@@ -83,6 +84,7 @@ export function GraphContent(props: GraphContentProps) {
     <div class='relative isolate size-full overflow-clip bg-background'>
       <GraphViewer
         toolMode={toolMode()}
+        isAutoSelectEnabled={isAutoSelectEnabled()}
         showPoints={appState.ui.graphMode !== 'attribute-profile'}
         showImages={showImages()}
         showSamples={showSamples()}
@@ -103,6 +105,7 @@ export function GraphContent(props: GraphContentProps) {
           controlAction={props.controlAction}
           utilityControls={props.utilityControls}
           toolMode={toolMode()}
+          isAutoSelectEnabled={isAutoSelectEnabled()}
           showImages={showImages()}
           showSamples={showSamples()}
           showFontNames={showFontNames()}
@@ -113,6 +116,7 @@ export function GraphContent(props: GraphContentProps) {
           isFilterOpen={isFilterOpen()}
           onToggleFilter={() => setIsFilterOpen((open) => !open)}
           onToolModeChange={setToolMode}
+          onAutoSelectChange={setAutoSelectEnabled}
           onToggleImages={toggleImages}
           onToggleSamples={() => setShowSamples((shown) => !shown)}
           onToggleFontNames={() => setShowFontNames((shown) => !shown)}

@@ -42,36 +42,11 @@ const layoutState = createRoot(() => {
       : null;
   });
 
-  // Keep the same relaxed coordinates when switching between these two views.
-  const needsScatter = createMemo(
-    () =>
-      appState.ui.graphMode === 'scatter-plot' ||
-      appState.ui.graphMode === 'attribute-magnets',
-  );
-  const scatter = createMemo(() => {
-    if (!needsScatter()) return null;
-    const clustering = appState.session.algorithm.clustering;
-    const enabledAttributes =
-      clustering.source === 'analyzed_attributes'
-        ? (appState.session.algorithm.analysis?.attributes ?? [])
-            .filter((item) => item.enabled)
-            .map((item) => item.id)
-        : [];
-    const axisLabels =
-      enabledAttributes.length === 1
-        ? { x: enabledAttributes[0]! }
-        : enabledAttributes.length === 2
-          ? { x: enabledAttributes[0]!, y: enabledAttributes[1]! }
-          : undefined;
-    return createScatterPlotLayout(appState.fonts.displayData, axisLabels);
-  });
-
   const layout = createMemo<GraphLayout | null>(() => {
     switch (appState.ui.graphMode) {
       case 'attribute-magnets':
         return createAttributeMagnetsLayout(
           appState.fonts.displayData,
-          scatter()!,
           filteredFonts,
         );
       case 'attribute-profile': {
@@ -98,8 +73,22 @@ const layoutState = createRoot(() => {
           ? createHorizontalTreeLayout(currentTopology)
           : null;
       }
-      case 'scatter-plot':
-        return scatter();
+      case 'scatter-plot': {
+        const clustering = appState.session.algorithm.clustering;
+        const enabledAttributes =
+          clustering.source === 'analyzed_attributes'
+            ? (appState.session.algorithm.analysis?.attributes ?? [])
+                .filter((item) => item.enabled)
+                .map((item) => item.id)
+            : [];
+        const axisLabels =
+          enabledAttributes.length === 1
+            ? { x: enabledAttributes[0]! }
+            : enabledAttributes.length === 2
+              ? { x: enabledAttributes[0]!, y: enabledAttributes[1]! }
+              : undefined;
+        return createScatterPlotLayout(appState.fonts.displayData, axisLabels);
+      }
     }
   });
   return layout;
