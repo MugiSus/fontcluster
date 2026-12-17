@@ -144,6 +144,7 @@ export const en = {
       attributeChart: 'Attribute chart',
       attributeMagnets: 'Attribute magnets',
       scatterPlot: 'Scatter plot',
+      shuffleSnap: 'ShuffleSnap',
     },
     magnets: {
       gravity: 'Gravity',

@@ -132,6 +132,7 @@ export const ja: Dictionary = {
       attributeChart: '属性チャート',
       attributeMagnets: '属性マグネット',
       scatterPlot: '散布図',
+      shuffleSnap: 'ShuffleSnap',
     },
     magnets: {
       gravity: '重力',

@@ -1,5 +1,9 @@
 import { group } from 'd3-array';
-import { FILTERED_OPACITY } from '@/components/graph/constants';
+import {
+  FILTERED_OPACITY,
+  SAMPLE_IMAGE_BOX_HEIGHT_PX,
+  SAMPLE_IMAGE_BOX_WIDTH_PX,
+} from '@/components/graph/constants';
 import { activeDendrogramNodeIndexes } from '@/components/graph/dendrogram-topology';
 import { createFontListLayer } from './font-list-layer';
 import { type FontListController } from '@/components/list/use-font-list';
@@ -262,6 +266,11 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
         selectedFamilyName: family,
         showSamples: props.showImages(),
         showLabels: props.showFontNames(),
+        // A ShuffleSnap cell is one graph unit. Leave a gutter on both sides.
+        maxDetailSizePx:
+          props.layout()?.mode === 'shufflesnap'
+            ? 0.9 / props.zoomFactor()
+            : Infinity,
       });
     });
     const pointPresentationByKey = createMemo(() => {
@@ -332,6 +341,14 @@ export function useGraphGlRenderer(props: UseGraphGlRendererProps) {
           safeName: point.item.meta.safe_name,
           x: point.x,
           y: -point.y,
+          width: Math.min(
+            SAMPLE_IMAGE_BOX_WIDTH_PX,
+            presentation.maxDetailSizePx,
+          ),
+          height: Math.min(
+            SAMPLE_IMAGE_BOX_HEIGHT_PX,
+            presentation.maxDetailSizePx,
+          ),
           color: getClusterColor({
             angle: point.colorAngle,
             colorSpace: graphOutputColorSpace,

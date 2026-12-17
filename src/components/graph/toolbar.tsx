@@ -4,6 +4,7 @@ import {
   CrosshairIcon,
   FilterIcon,
   GitForkIcon,
+  Grid3x3Icon,
   HandIcon,
   ImageIcon,
   ListIcon,
@@ -85,6 +86,8 @@ export function GraphToolbar(props: GraphToolbarProps) {
         return t.graph.modes.attributeMagnets();
       case 'scatter-plot':
         return t.graph.modes.scatterPlot();
+      case 'shufflesnap':
+        return t.graph.modes.shuffleSnap();
       default:
         return t.graph.modes.radialTree();
     }
@@ -132,6 +135,9 @@ export function GraphToolbar(props: GraphToolbarProps) {
             </Match>
             <Match when={props.graphMode === 'scatter-plot'}>
               <ChartScatterIcon class='size-4' />
+            </Match>
+            <Match when={props.graphMode === 'shufflesnap'}>
+              <Grid3x3Icon class='size-4' />
             </Match>
             <Match when={props.graphMode === 'radial-tree'}>
               <WaypointsIcon class='size-4' />

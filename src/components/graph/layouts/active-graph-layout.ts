@@ -10,6 +10,10 @@ import {
   type ScatterPlotLayout,
 } from './scatter-plot-layout';
 import {
+  createShuffleSnapLayout,
+  type ShuffleSnapLayout,
+} from './shufflesnap-layout';
+import {
   createHorizontalTreeLayout,
   type HorizontalTreeLayout,
 } from './horizontal-tree-layout';
@@ -27,7 +31,8 @@ export type GraphLayout =
   | AttributeProfileLayout
   | RadialTreeLayout
   | HorizontalTreeLayout
-  | ScatterPlotLayout;
+  | ScatterPlotLayout
+  | ShuffleSnapLayout;
 
 const layoutState = createRoot(() => {
   const filteredFonts = () => {
@@ -73,6 +78,8 @@ const layoutState = createRoot(() => {
           ? createHorizontalTreeLayout(currentTopology)
           : null;
       }
+      case 'shufflesnap':
+        return createShuffleSnapLayout(appState.fonts.displayData);
       case 'scatter-plot': {
         const clustering = appState.session.algorithm.clustering;
         const enabledAttributes =

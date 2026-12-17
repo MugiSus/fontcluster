@@ -14,6 +14,7 @@ import {
   ChartSplineIcon,
   CircleSlash2Icon,
   GitForkIcon,
+  Grid3x3Icon,
   LoaderIcon,
   MagnetIcon,
   WaypointsIcon,
@@ -131,11 +132,16 @@ export function GraphViewer(props: GraphViewerProps) {
     },
     resetPixelsPerUnit: () => {
       const mode = activeGraphLayout()?.mode;
-      if (mode === 'scatter-plot') return SCATTER_SPACING_PX;
+      if (mode === 'scatter-plot' || mode === 'shufflesnap')
+        return SCATTER_SPACING_PX;
       if (mode === 'attribute-magnets') return MAGNET_SPACING_PX;
       return undefined;
     },
-    resetFitInsetPx: () => (magnetsLayout() ? MAGNET_INSET_PX : undefined),
+    resetFitInsetPx: () => {
+      if (magnetsLayout()) return MAGNET_INSET_PX;
+      if (activeGraphLayout()?.mode === 'shufflesnap') return 32;
+      return undefined;
+    },
     onViewportChange: (center) => {
       if (props.isAutoSelectEnabled) selection.selectNearestPoint(center);
     },
@@ -216,6 +222,7 @@ export function GraphViewer(props: GraphViewerProps) {
       return (
         mode === 'attribute-profile' ||
         mode === 'scatter-plot' ||
+        mode === 'shufflesnap' ||
         mode === 'attribute-magnets'
       );
     },
@@ -509,7 +516,6 @@ export function GraphViewer(props: GraphViewerProps) {
           title: t.graph.emptyState.analysisIncomplete.title(),
           hint: t.graph.emptyState.analysisIncomplete.hint(),
         };
-      case 'scatter-plot':
       default:
         return {
           title: t.graph.emptyState.clusteringIncomplete.title(),
@@ -555,6 +561,9 @@ export function GraphViewer(props: GraphViewerProps) {
                     <Match when={appState.ui.graphMode === 'scatter-plot'}>
                       <ChartScatterIcon class='size-6' />
                     </Match>
+                    <Match when={appState.ui.graphMode === 'shufflesnap'}>
+                      <Grid3x3Icon class='size-6' />
+                    </Match>
                     <Match when={appState.ui.graphMode === 'horizontal-tree'}>
                       <GitForkIcon class='size-6 -rotate-90' />
                     </Match>
@@ -585,7 +594,9 @@ export function GraphViewer(props: GraphViewerProps) {
               ? t.graph.modes.attributeChart()
               : magnetsLayout()
                 ? t.graph.modes.attributeMagnets()
-                : undefined
+                : appState.ui.graphMode === 'shufflesnap'
+                  ? t.graph.modes.shuffleSnap()
+                  : undefined
           }
           list={fontList}
           layout={activeGraphLayout}

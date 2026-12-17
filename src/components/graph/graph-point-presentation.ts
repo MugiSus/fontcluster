@@ -16,6 +16,8 @@ export interface GraphPointPresentation {
   readonly showSample: boolean;
   readonly showLabel: boolean;
   readonly showCore: boolean;
+  /** Available side length for samples and labels, unbounded on free layouts. */
+  readonly maxDetailSizePx: number;
   readonly isActive: boolean;
   readonly emphasis: GraphPointEmphasis;
 }
@@ -30,6 +32,7 @@ interface GraphPointPresentationOptions {
   selectedFamilyName: string | null;
   showSamples: boolean;
   showLabels: boolean;
+  maxDetailSizePx: number;
 }
 
 /** Derives the single presentation source consumed by every font-point layer. */
@@ -55,8 +58,12 @@ export function deriveGraphPointPresentations(
     return {
       point,
       showSample,
-      showLabel: options.showLabels && isVisibleDetail,
+      showLabel:
+        options.showLabels &&
+        isVisibleDetail &&
+        (!showSample || options.maxDetailSizePx >= 40),
       showCore: !showSample,
+      maxDetailSizePx: options.maxDetailSizePx,
       isActive: options.activeKeys.has(point.item.meta.safe_name),
       emphasis,
     };

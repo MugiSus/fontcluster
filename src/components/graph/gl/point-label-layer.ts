@@ -118,7 +118,8 @@ export function createPointLabelLayer(
     presentations: ReadonlyMap<string, GraphPointPresentation>,
   ) => {
     const blockBounds = member.textRenderInfo?.blockBounds;
-    const hasImageBox = presentations.get(label.key)?.showSample ?? false;
+    const presentation = presentations.get(label.key);
+    const hasImageBox = presentation?.showSample ?? false;
     const position = label;
 
     if (label.orientation === 'radial') {
@@ -173,7 +174,12 @@ export function createPointLabelLayer(
       member.position.set(position.x, -(position.y + gap), 0);
       member.rotation.z = 0;
     }
-    member.scale.set(zoom, zoom, 1);
+    const width = blockBounds ? blockBounds[2] - blockBounds[0] : 0;
+    const scale =
+      presentation && width > 0
+        ? zoom * Math.min(1, presentation.maxDetailSizePx / width)
+        : zoom;
+    member.scale.set(scale, scale, 1);
   };
 
   /**

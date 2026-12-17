@@ -51,6 +51,7 @@
     "lru-cache": "^11.5.3",
     "lucide-solid": "^1.75.0",
     "motion": "^14.14.0",
+    "munkres": "^2.1.1",
     "solid-js": "^1.9.19",
     "solid-sonner": "^0.3.3",
     "tailwind-merge": "^3.7.0",

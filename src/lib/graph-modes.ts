@@ -7,6 +7,7 @@ interface GraphModeCapabilities {
 
 export const GRAPH_MODE_ORDER: readonly GraphMode[] = [
   'scatter-plot',
+  'shufflesnap',
   'radial-tree',
   'horizontal-tree',
   'attribute-profile',
@@ -29,4 +30,5 @@ export const GRAPH_MODE_CAPABILITIES: Record<GraphMode, GraphModeCapabilities> =
       source: 'scatter',
       canSelectMergeNodes: false,
     },
+    'shufflesnap': { source: 'scatter', canSelectMergeNodes: false },
   };

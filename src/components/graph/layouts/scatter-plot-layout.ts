@@ -86,11 +86,8 @@ function sigmaGridLines(
   }));
 }
 
-/** Symlog projection of the first two PCs (or 1–2 direct attributes), relaxed to separate crowded points. */
-export function createScatterPlotLayout(
-  displayData: FontItemRecord,
-  axisLabels?: ScatterAxisLabels,
-): ScatterPlotLayout {
+/** Normalized scatter coordinates before either collision relaxation or grid assignment. */
+export function projectScatterPoints(displayData: FontItemRecord) {
   const located = Object.values(displayData).flatMap((item) => {
     const coordinate = item.computed?.clustering?.two;
     return coordinate
@@ -104,6 +101,16 @@ export function createScatterPlotLayout(
     x: projectionX.project(x),
     y: 1 - projectionY.project(y),
   }));
+  return { projected, projectionX, projectionY };
+}
+
+/** Symlog projection of the first two PCs (or 1–2 direct attributes), relaxed to separate crowded points. */
+export function createScatterPlotLayout(
+  displayData: FontItemRecord,
+  axisLabels?: ScatterAxisLabels,
+): ScatterPlotLayout {
+  const { projected, projectionX, projectionY } =
+    projectScatterPoints(displayData);
 
   // Give a typical nearest-neighbour pair one unit before resolving overlaps.
   // A floor keeps repeated coordinates and single-axis plots from expanding
