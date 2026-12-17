@@ -56,18 +56,18 @@ export function createShuffleSnapLayout(
   const { projected } = projectScatterPoints(displayData);
   const width = Math.max(1, Math.ceil(Math.sqrt(projected.length)));
   const height = Math.max(1, Math.ceil(projected.length / width));
-  const lastRowOffset = Math.floor((width * height - projected.length) / 2);
   // Shuffle a private copy so revisiting this layout gives the same grid.
   const targets = projected.map(({ key, x, y }) => ({
     key,
     x: x * (width - 1),
     y: y * (height - 1),
   }));
-  const cells = shuffler(randomLcg(0))(targets).map((occupant, i) => {
-    const y = Math.floor(i / width);
-    const x = (i % width) + (y === height - 1 ? lastRowOffset : 0);
-    return { x, y, occupant };
-  });
+  // ShuffleSnap's partial="start" fills the last row from the left.
+  const cells = shuffler(randomLcg(0))(targets).map((occupant, i) => ({
+    x: i % width,
+    y: Math.floor(i / width),
+    occupant,
+  }));
 
   const startX = initialStride(width);
   const startY = initialStride(height);
